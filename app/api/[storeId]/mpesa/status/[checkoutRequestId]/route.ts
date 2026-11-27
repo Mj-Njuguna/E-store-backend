@@ -1,0 +1,61 @@
+import prismadb from "@/lib/prismadb";
+import { queryStkPush } from "@/lib/mpesa";
+import { markOrderFailed, markOrderPaid } from "@/lib/orders";
+import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
+
+export const dynamic = "force-dynamic";
+
+// Only ask Daraja directly once the callback has had a fair chance to arrive.
+const QUERY_FALLBACK_AFTER_MS = 20_000;
+
+export async function OPTIONS() {
+  return corsPreflight();
+}
+
+/**
+ * Payment status for the storefront to poll.
+ * Returns: { status: "pending" | "completed" | "failed", message?: string }
+ */
+export async function GET(
+  _req: Request,
+  { params }: { params: { storeId: string; checkoutRequestId: string } }
+) {
+  try {
+    const order = await prismadb.order.findFirst({
+      where: { storeId: params.storeId, checkoutRequestId: params.checkoutRequestId },
+    });
+
+    if (!order) {
+      return jsonError("Payment request not found", 404);
+    }
+
+    if (order.paymentStatus !== "pending") {
+      return jsonOk({ status: order.paymentStatus, message: order.paymentMessage });
+    }
+
+    // Callback hasn't arrived yet: fall back to asking Daraja directly.
+    if (Date.now() - order.createdAt.getTime() > QUERY_FALLBACK_AFTER_MS) {
+      try {
+        const result = await queryStkPush(params.checkoutRequestId);
+
+        if (result.state === "completed") {
+          await markOrderPaid(params.checkoutRequestId);
+          return jsonOk({ status: "completed", message: "" });
+        }
+
+        if (result.state === "failed") {
+          await markOrderFailed(params.checkoutRequestId, result.message);
+          return jsonOk({ status: "failed", message: result.message });
+        }
+      } catch (error) {
+        // Daraja unavailable or rate-limited: report pending and let the client retry.
+        console.log("[MPESA_STATUS_QUERY]", error);
+      }
+    }
+
+    return jsonOk({ status: "pending", message: "" });
+  } catch (error) {
+    console.log("[MPESA_STATUS]", error);
+    return jsonError("Could not check payment status", 500);
+  }
+}

@@ -1,11 +1,131 @@
-const { MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET } = process.env;
+const DARAJA_BASE_URL =
+  process.env.MPESA_ENV === "production"
+    ? "https://api.safaricom.co.ke"
+    : "https://sandbox.safaricom.co.ke";
 
 export const getMpesaAccessToken = async (): Promise<string> => {
+  const { MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET } = process.env;
   const auth = Buffer.from(`${MPESA_CONSUMER_KEY}:${MPESA_CONSUMER_SECRET}`).toString("base64");
   const res = await fetch(
-    "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials",
-    { headers: { Authorization: `Basic ${auth}` } }
+    `${DARAJA_BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
+    { headers: { Authorization: `Basic ${auth}` }, cache: "no-store" }
   );
+
+  if (!res.ok) {
+    throw new Error(`M-Pesa auth failed (${res.status})`);
+  }
+
   const data = await res.json();
+  if (!data.access_token) {
+    throw new Error("M-Pesa auth returned no access token");
+  }
   return data.access_token;
+};
+
+/** Daraja timestamp (YYYYMMDDHHmmss) and the password derived from it. */
+const getStkCredentials = () => {
+  const { MPESA_BUSINESS_SHORT_CODE, MPESA_PASSKEY } = process.env;
+  const timestamp = new Date()
+    .toISOString()
+    .replace(/[-T:.Z]/g, "")
+    .slice(0, 14);
+  const password = Buffer.from(
+    `${MPESA_BUSINESS_SHORT_CODE}${MPESA_PASSKEY}${timestamp}`
+  ).toString("base64");
+
+  return { shortCode: MPESA_BUSINESS_SHORT_CODE, timestamp, password };
+};
+
+export type StkPushResult =
+  | { ok: true; checkoutRequestId: string }
+  | { ok: false; message: string };
+
+export const initiateStkPush = async ({
+  phone,
+  amount,
+  callbackUrl,
+}: {
+  phone: string;
+  amount: number;
+  callbackUrl: string;
+}): Promise<StkPushResult> => {
+  const token = await getMpesaAccessToken();
+  const { shortCode, timestamp, password } = getStkCredentials();
+
+  const res = await fetch(`${DARAJA_BASE_URL}/mpesa/stkpush/v1/processrequest`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      BusinessShortCode: shortCode,
+      Password: password,
+      Timestamp: timestamp,
+      TransactionType: "CustomerPayBillOnline",
+      Amount: amount,
+      PartyA: phone,
+      PartyB: shortCode,
+      PhoneNumber: phone,
+      CallBackURL: callbackUrl,
+      AccountReference: "E-Shop",
+      TransactionDesc: "Order payment",
+    }),
+    cache: "no-store",
+  });
+
+  const data = await res.json().catch(() => ({}));
+
+  if (!data.CheckoutRequestID) {
+    return {
+      ok: false,
+      message: data.errorMessage || data.ResponseDescription || "STK push failed",
+    };
+  }
+
+  return { ok: true, checkoutRequestId: data.CheckoutRequestID };
+};
+
+export type StkQueryResult =
+  | { state: "pending" }
+  | { state: "completed" }
+  | { state: "failed"; message: string };
+
+/**
+ * Ask Daraja directly for the outcome of an STK push. Used as a fallback
+ * when the callback has not arrived (e.g. callback URL unreachable).
+ */
+export const queryStkPush = async (checkoutRequestId: string): Promise<StkQueryResult> => {
+  const token = await getMpesaAccessToken();
+  const { shortCode, timestamp, password } = getStkCredentials();
+
+  const res = await fetch(`${DARAJA_BASE_URL}/mpesa/stkpushquery/v1/query`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      BusinessShortCode: shortCode,
+      Password: password,
+      Timestamp: timestamp,
+      CheckoutRequestID: checkoutRequestId,
+    }),
+    cache: "no-store",
+  });
+
+  const data = await res.json().catch(() => ({}));
+
+  // While the customer has not responded yet, Daraja answers with an
+  // errorCode (e.g. "500.001.1001: The transaction is being processed")
+  // and no ResultCode.
+  if (data.ResultCode === undefined || data.ResultCode === null) {
+    return { state: "pending" };
+  }
+
+  if (String(data.ResultCode) === "0") {
+    return { state: "completed" };
+  }
+
+  return { state: "failed", message: data.ResultDesc || "Payment was not completed." };
 };

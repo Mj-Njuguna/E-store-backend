@@ -1,53 +1,38 @@
 import { NextResponse } from "next/server";
-import prismadb from "@/lib/prismadb";
+import { markOrderFailed, markOrderPaid } from "@/lib/orders";
 
+/** Daraja posts the STK push outcome here. Always answer 200 once parsed so Daraja stops retrying. */
 export async function POST(req: Request) {
-  const body = await req.json();
+  const body = await req.json().catch(() => null);
 
   const callbackData = body?.Body?.stkCallback;
 
   if (!callbackData) {
-    return new NextResponse("Invalid callback payload", { status: 400 });
+    return NextResponse.json({ message: "Invalid callback payload" }, { status: 400 });
   }
 
-  const { CheckoutRequestID, ResultCode, CallbackMetadata } = callbackData;
+  const { CheckoutRequestID, ResultCode, ResultDesc, CallbackMetadata } = callbackData;
 
-  // ResultCode 0 = success
-  if (ResultCode !== 0) {
-    return new NextResponse(null, { status: 200 });
+  try {
+    // ResultCode 0 = success; anything else (1032 cancelled, 1 insufficient funds, ...) = failed
+    if (Number(ResultCode) !== 0) {
+      await markOrderFailed(CheckoutRequestID, ResultDesc || "Payment was not completed.");
+      return NextResponse.json({ ok: true });
+    }
+
+    const metaItems: { Name: string; Value: string | number }[] =
+      CallbackMetadata?.Item ?? [];
+
+    const get = (name: string) =>
+      metaItems.find((i) => i.Name === name)?.Value?.toString() ?? "";
+
+    await markOrderPaid(CheckoutRequestID, {
+      phone: get("PhoneNumber"),
+      receipt: get("MpesaReceiptNumber"),
+    });
+  } catch (error) {
+    console.log("[MPESA_CALLBACK]", error);
   }
 
-  const metaItems: { Name: string; Value: string | number }[] =
-    CallbackMetadata?.Item ?? [];
-
-  const get = (name: string) =>
-    metaItems.find((i) => i.Name === name)?.Value?.toString() ?? "";
-
-  const mpesaReceiptNumber = get("MpesaReceiptNumber");
-  const phone = get("PhoneNumber");
-
-  const order = await prismadb.order.findFirst({
-    where: { checkoutRequestId: CheckoutRequestID },
-    include: { orderItems: true },
-  });
-
-  if (!order) return new NextResponse(null, { status: 200 });
-
-  await prismadb.order.update({
-    where: { id: order.id },
-    data: {
-      isPaid: true,
-      phone,
-      address: mpesaReceiptNumber, // store receipt as reference
-    },
-  });
-
-  const productIds = order.orderItems.map((item) => item.productId);
-
-  await prismadb.product.updateMany({
-    where: { id: { in: productIds } },
-    data: { isArchived: true },
-  });
-
-  return new NextResponse(null, { status: 200 });
+  return NextResponse.json({ ok: true });
 }

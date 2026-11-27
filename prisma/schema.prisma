@@ -85,6 +85,9 @@ model Order {
   address            String      @default("")
   userId             String      @default("")
   checkoutRequestId  String      @default("")
+  // M-Pesa payment state: "pending" | "completed" | "failed"
+  paymentStatus      String      @default("pending")
+  paymentMessage     String      @default("")
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
