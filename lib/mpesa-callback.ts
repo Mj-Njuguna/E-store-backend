@@ -34,8 +34,9 @@ export const handleMpesaCallback = async (
       where: { storeId, checkoutRequestId },
     });
 
-    // Unknown or already settled: acknowledge so Daraja stops retrying.
-    if (!order || order.paymentStatus !== "pending") return ok();
+    // Unknown or already paid: acknowledge so Daraja stops retrying.
+    // A "failed" order is still checked: Daraja may confirm a late payment.
+    if (!order || order.paymentStatus === "completed") return ok();
 
     const verified = await queryStkPush(checkoutRequestId);
 

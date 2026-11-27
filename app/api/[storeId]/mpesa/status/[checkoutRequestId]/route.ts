@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 // Only ask Daraja directly once the callback has had a fair chance to arrive.
 const QUERY_FALLBACK_AFTER_MS = 20_000;
+const QUERY_MIN_INTERVAL_MS = 15_000;
 
 export async function OPTIONS() {
   return corsPreflight();
@@ -33,8 +34,15 @@ export async function GET(
       return jsonOk({ status: order.paymentStatus, message: order.paymentMessage });
     }
 
-    // Callback hasn't arrived yet: fall back to asking Daraja directly.
-    if (Date.now() - order.createdAt.getTime() > QUERY_FALLBACK_AFTER_MS) {
+    // Callback hasn't arrived yet: fall back to asking Daraja directly, at most
+    // once per QUERY_MIN_INTERVAL_MS per order (Safaricom's firewall blocks bursts).
+    // updatedAt doubles as "last queried at": each query touches the order.
+    const now = Date.now();
+    if (
+      now - order.createdAt.getTime() > QUERY_FALLBACK_AFTER_MS &&
+      now - order.updatedAt.getTime() > QUERY_MIN_INTERVAL_MS
+    ) {
+      await prismadb.order.update({ where: { id: order.id }, data: { updatedAt: new Date() } });
       try {
         const result = await queryStkPush(params.checkoutRequestId);
 

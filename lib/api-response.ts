@@ -12,6 +12,9 @@ export const corsPreflight = () => NextResponse.json({}, { headers: corsHeaders 
 export const jsonOk = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: corsHeaders });
 
-/** Errors are always JSON `{ message }` so the storefront can show them. */
-export const jsonError = (message: string, status: number) =>
-  NextResponse.json({ message }, { status, headers: corsHeaders });
+/**
+ * Errors are always JSON `{ message }` so the storefront can show them.
+ * `stage` is an optional, non-sensitive label of which step failed, for debugging.
+ */
+export const jsonError = (message: string, status: number, stage?: string) =>
+  NextResponse.json(stage ? { message, stage } : { message }, { status, headers: corsHeaders });

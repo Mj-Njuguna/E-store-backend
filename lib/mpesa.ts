@@ -26,8 +26,20 @@ export const isValidCallbackToken = (token: string | undefined) => {
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
+/** Daraja rejected the consumer key/secret (or they are missing). */
+export class MpesaAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MpesaAuthError";
+  }
+}
+
 export const getMpesaAccessToken = async (): Promise<string> => {
   const { MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET } = process.env;
+  if (!MPESA_CONSUMER_KEY || !MPESA_CONSUMER_SECRET) {
+    throw new MpesaAuthError("MPESA_CONSUMER_KEY / MPESA_CONSUMER_SECRET are not set");
+  }
+
   const auth = Buffer.from(`${MPESA_CONSUMER_KEY}:${MPESA_CONSUMER_SECRET}`).toString("base64");
   const res = await fetch(
     `${DARAJA_BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
@@ -35,12 +47,12 @@ export const getMpesaAccessToken = async (): Promise<string> => {
   );
 
   if (!res.ok) {
-    throw new Error(`M-Pesa auth failed (${res.status})`);
+    throw new MpesaAuthError(`M-Pesa auth failed (${res.status})`);
   }
 
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!data.access_token) {
-    throw new Error("M-Pesa auth returned no access token");
+    throw new MpesaAuthError("M-Pesa auth returned no access token");
   }
   return data.access_token;
 };
@@ -139,10 +151,18 @@ export const queryStkPush = async (checkoutRequestId: string): Promise<StkQueryR
 
   const data = await res.json().catch(() => ({}));
 
-  // While the customer has not responded yet, Daraja answers with an
-  // errorCode (e.g. "500.001.1001: The transaction is being processed")
-  // and no ResultCode.
+  // While the customer has not responded yet, Daraja answers either with an
+  // errorCode and no ResultCode (e.g. "500.001.1001: The transaction is being
+  // processed") or with ResultCode 4999 ("The transaction is still under
+  // processing"). A non-JSON reply (e.g. Safaricom's firewall) is also not final.
   if (data.ResultCode === undefined || data.ResultCode === null) {
+    return { state: "pending" };
+  }
+
+  if (
+    String(data.ResultCode) === "4999" ||
+    /being processed|under processing/i.test(String(data.ResultDesc ?? ""))
+  ) {
     return { state: "pending" };
   }
 

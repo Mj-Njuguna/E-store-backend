@@ -1,4 +1,4 @@
-import { initiateStkPush, getCallbackUrl } from "@/lib/mpesa";
+import { initiateStkPush, getCallbackUrl, MpesaAuthError } from "@/lib/mpesa";
 import prismadb from "@/lib/prismadb";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
 
@@ -47,8 +47,10 @@ export async function POST(
     quantities.set(id, (quantities.get(id) ?? 0) + quantity);
   }
 
+  // Each step reports which stage failed so live errors can be diagnosed.
+  let products: { id: string; name: string; price: unknown }[];
   try {
-    const products = await prismadb.product.findMany({
+    products = await prismadb.product.findMany({
       where: {
         id: { in: Array.from(quantities.keys()) },
         storeId: params.storeId,
@@ -56,39 +58,41 @@ export async function POST(
       },
       select: { id: true, name: true, price: true },
     });
+  } catch (error) {
+    console.log("[MPESA_STKPUSH] load products", error);
+    return jsonError("Could not load your cart items. Please try again.", 500, "db_read");
+  }
 
-    if (products.length !== quantities.size) {
-      return jsonError(
-        "Some items in your cart are no longer available. Please remove them and try again.",
-        409
-      );
-    }
-
-    // Sum in cents to avoid floating-point drift, then round up: M-Pesa only accepts whole KES.
-    const totalCents = products.reduce(
-      (sum, product) =>
-        sum + Math.round(Number(product.price) * 100) * (quantities.get(product.id) ?? 0),
-      0
+  if (products.length !== quantities.size) {
+    return jsonError(
+      "Some items in your cart are no longer available. Please remove them and try again.",
+      409
     );
-    const amount = Math.ceil(totalCents / 100);
+  }
 
-    if (amount < 1) {
-      return jsonError("Order total must be at least KES 1", 400);
-    }
+  // Sum in cents to avoid floating-point drift, then round up: M-Pesa only accepts whole KES.
+  const totalCents = products.reduce(
+    (sum, product) =>
+      sum + Math.round(Number(product.price) * 100) * (quantities.get(product.id) ?? 0),
+    0
+  );
+  const amount = Math.ceil(totalCents / 100);
 
-    if (clientAmount !== undefined && Number(clientAmount) !== amount) {
-      return jsonError(
-        `Prices have changed. Your new total is KES ${amount}. Please review your cart and try again.`,
-        409
-      );
-    }
+  if (amount < 1) {
+    return jsonError("Order total must be at least KES 1", 400);
+  }
 
-    const stk = await initiateStkPush({ phone, amount, callbackUrl: getCallbackUrl(req, params.storeId) });
+  if (clientAmount !== undefined && Number(clientAmount) !== amount) {
+    return jsonError(
+      `Prices have changed. Your new total is KES ${amount}. Please review your cart and try again.`,
+      409
+    );
+  }
 
-    if (!stk.ok) {
-      return jsonError(stk.message, 502);
-    }
-
+  // Save the order BEFORE prompting the customer, so a payment can never
+  // happen without an order on record.
+  let orderId: string;
+  try {
     const order = await prismadb.order.create({
       data: {
         storeId: params.storeId,
@@ -97,7 +101,6 @@ export async function POST(
         amount,
         phone,
         userId,
-        checkoutRequestId: stk.checkoutRequestId,
         orderItems: {
           create: products.map((product) => ({
             product: { connect: { id: product.id } },
@@ -106,10 +109,45 @@ export async function POST(
         },
       },
     });
-
-    return jsonOk({ checkoutRequestId: stk.checkoutRequestId, orderId: order.id, amount });
+    orderId = order.id;
   } catch (error) {
-    console.log("[MPESA_STKPUSH]", error);
-    return jsonError("Could not start M-Pesa payment. Please try again.", 500);
+    console.log("[MPESA_STKPUSH] create order", error);
+    return jsonError("Could not create your order. Please try again.", 500, "db_write");
   }
+
+  const failOrder = (message: string) =>
+    prismadb.order
+      .update({ where: { id: orderId }, data: { paymentStatus: "failed", paymentMessage: message } })
+      .catch((error) => console.log("[MPESA_STKPUSH] mark failed", error));
+
+  let stk: Awaited<ReturnType<typeof initiateStkPush>>;
+  try {
+    stk = await initiateStkPush({ phone, amount, callbackUrl: getCallbackUrl(req, params.storeId) });
+  } catch (error) {
+    console.log("[MPESA_STKPUSH] daraja", error);
+    const isAuth = error instanceof MpesaAuthError;
+    const message = isAuth
+      ? "M-Pesa is not configured correctly for this store. Please contact the store."
+      : "Could not reach M-Pesa. Please try again.";
+    await failOrder(message);
+    return jsonError(message, 502, isAuth ? "mpesa_auth" : "mpesa_request");
+  }
+
+  if (!stk.ok) {
+    await failOrder(stk.message);
+    return jsonError(stk.message, 502, "mpesa_rejected");
+  }
+
+  try {
+    await prismadb.order.update({
+      where: { id: orderId },
+      data: { checkoutRequestId: stk.checkoutRequestId },
+    });
+  } catch (error) {
+    // The prompt is already on the customer's phone; log enough to reconcile by hand.
+    console.log("[MPESA_STKPUSH] link order", { orderId, checkoutRequestId: stk.checkoutRequestId }, error);
+    return jsonError("Payment started but could not be tracked. Please contact the store.", 500, "db_link");
+  }
+
+  return jsonOk({ checkoutRequestId: stk.checkoutRequestId, orderId, amount });
 }
