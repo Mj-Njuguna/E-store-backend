@@ -18,6 +18,19 @@ model Store {
   sizes           Size[]     @relation("StoreToSize")
   colors          Color[]     @relation("StoreToColor")
   orders          Order[]     @relation("StoreToOrder")
+  // Storefront settings (edited in admin Settings, served by /api/[storeId]/storefront)
+  displayName         String   @default("")
+  logoUrl             String   @default("")
+  faviconUrl          String   @default("")
+  heroTitle           String   @default("")
+  heroText            String   @default("")
+  homeSections        String   @default("size,brands,pay") // ordered, enabled only: size | brands | pay
+  defaultSort         String   @default("featured")        // featured | newest | price-asc | price-desc
+  pageSize            Int      @default(12)                // 8 | 12 | 16 | 24
+  showSoldOut         Boolean  @default(false)
+  announcementEnabled Boolean  @default(false)
+  announcementText    String   @default("")
+  announcementLink    String   @default("")
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 }

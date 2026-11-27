@@ -59,7 +59,7 @@ export async function POST(
       select: { id: true, name: true, price: true },
     });
   } catch (error) {
-    console.log("[MPESA_STKPUSH] load products", error);
+    console.error("[MPESA_STKPUSH] load products", error);
     return jsonError("Could not load your cart items. Please try again.", 500, "db_read");
   }
 
@@ -111,20 +111,20 @@ export async function POST(
     });
     orderId = order.id;
   } catch (error) {
-    console.log("[MPESA_STKPUSH] create order", error);
+    console.error("[MPESA_STKPUSH] create order", error);
     return jsonError("Could not create your order. Please try again.", 500, "db_write");
   }
 
   const failOrder = (message: string) =>
     prismadb.order
       .update({ where: { id: orderId }, data: { paymentStatus: "failed", paymentMessage: message } })
-      .catch((error) => console.log("[MPESA_STKPUSH] mark failed", error));
+      .catch((error) => console.error("[MPESA_STKPUSH] mark failed", error));
 
   let stk: Awaited<ReturnType<typeof initiateStkPush>>;
   try {
     stk = await initiateStkPush({ phone, amount, callbackUrl: getCallbackUrl(req, params.storeId) });
   } catch (error) {
-    console.log("[MPESA_STKPUSH] daraja", error);
+    console.error("[MPESA_STKPUSH] daraja", error);
     const isAuth = error instanceof MpesaAuthError;
     const message = isAuth
       ? "M-Pesa is not configured correctly for this store. Please contact the store."
@@ -145,7 +145,7 @@ export async function POST(
     });
   } catch (error) {
     // The prompt is already on the customer's phone; log enough to reconcile by hand.
-    console.log("[MPESA_STKPUSH] link order", { orderId, checkoutRequestId: stk.checkoutRequestId }, error);
+    console.error("[MPESA_STKPUSH] link order", { orderId, checkoutRequestId: stk.checkoutRequestId }, error);
     return jsonError("Payment started but could not be tracked. Please contact the store.", 500, "db_link");
   }
 

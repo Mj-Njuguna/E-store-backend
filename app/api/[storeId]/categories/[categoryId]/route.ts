@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs";
 
 import prismadb from "@/lib/prismadb";
+import { corsHeaders } from "@/lib/api-response";
 
 export async function GET(
   req: Request,
@@ -21,7 +22,7 @@ export async function GET(
       }
     });
   
-    return NextResponse.json(category);
+    return NextResponse.json(category, { headers: corsHeaders });
   } catch (error) {
     console.log('[CATEGORY_GET]', error);
     return new NextResponse("Internal error", { status: 500 });
@@ -52,6 +53,16 @@ export async function DELETE(
 
     if (!storeByUserId) {
       return new NextResponse("Unauthorized", { status: 405 });
+    }
+
+    // The category must belong to this store, not just any store the user owns.
+    const ownedCategory = await prismadb.category.findFirst({
+      where: { id: params.categoryId, storeId: params.storeId },
+      select: { id: true },
+    });
+
+    if (!ownedCategory) {
+      return new NextResponse("Category not found in this store", { status: 404 });
     }
 
     const category = await prismadb.category.delete({
@@ -104,6 +115,16 @@ export async function PATCH(
 
     if (!storeByUserId) {
       return new NextResponse("Unauthorized", { status: 405 });
+    }
+
+    // The category must belong to this store, not just any store the user owns.
+    const ownedCategory = await prismadb.category.findFirst({
+      where: { id: params.categoryId, storeId: params.storeId },
+      select: { id: true },
+    });
+
+    if (!ownedCategory) {
+      return new NextResponse("Category not found in this store", { status: 404 });
     }
 
     const category = await prismadb.category.update({

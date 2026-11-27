@@ -57,7 +57,7 @@ export const handleMpesaCallback = async (
 
     const reportedAmount = get("Amount");
     if (order.amount > 0 && reportedAmount && Number(reportedAmount) !== order.amount) {
-      console.log("[MPESA_CALLBACK] amount mismatch", {
+      console.error("[MPESA_CALLBACK] amount mismatch", {
         checkoutRequestId,
         expected: order.amount,
         reported: reportedAmount,
@@ -75,7 +75,7 @@ export const handleMpesaCallback = async (
     });
   } catch (error) {
     // Leave the order pending; status polling falls back to querying Daraja.
-    console.log("[MPESA_CALLBACK]", error);
+    console.error("[MPESA_CALLBACK]", error);
   }
 
   return ok();

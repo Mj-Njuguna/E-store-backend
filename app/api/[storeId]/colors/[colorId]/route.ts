@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs";
 
 import prismadb from "@/lib/prismadb";
+import { corsHeaders } from "@/lib/api-response";
 
 export async function GET(
   req: Request,
@@ -18,7 +19,7 @@ export async function GET(
       }
     });
   
-    return NextResponse.json(color);
+    return NextResponse.json(color, { headers: corsHeaders });
   } catch (error) {
     console.log('[COLOR_GET]', error);
     return new NextResponse("Internal error", { status: 500 });
@@ -49,6 +50,16 @@ export async function DELETE(
 
     if (!storeByUserId) {
       return new NextResponse("Unauthorized", { status: 405 });
+    }
+
+    // The color must belong to this store, not just any store the user owns.
+    const ownedColor = await prismadb.color.findFirst({
+      where: { id: params.colorId, storeId: params.storeId },
+      select: { id: true },
+    });
+
+    if (!ownedColor) {
+      return new NextResponse("Color not found in this store", { status: 404 });
     }
 
     const color = await prismadb.color.delete({
@@ -102,6 +113,16 @@ export async function PATCH(
 
     if (!storeByUserId) {
       return new NextResponse("Unauthorized", { status: 405 });
+    }
+
+    // The color must belong to this store, not just any store the user owns.
+    const ownedColor = await prismadb.color.findFirst({
+      where: { id: params.colorId, storeId: params.storeId },
+      select: { id: true },
+    });
+
+    if (!ownedColor) {
+      return new NextResponse("Color not found in this store", { status: 404 });
     }
 
     const color = await prismadb.color.update({

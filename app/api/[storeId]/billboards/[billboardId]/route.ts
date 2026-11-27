@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs";
 
 import prismadb from "@/lib/prismadb";
+import { corsHeaders } from "@/lib/api-response";
 
 export async function GET(
   req: Request,
@@ -18,7 +19,7 @@ export async function GET(
       }
     });
   
-    return NextResponse.json(billboard);
+    return NextResponse.json(billboard, { headers: corsHeaders });
   } catch (error) {
     console.log('[BILLBOARD_GET]', error);
     return new NextResponse("Internal error", { status: 500 });
@@ -49,6 +50,16 @@ export async function DELETE(
 
     if (!storeByUserId) {
       return new NextResponse("Unauthorized", { status: 405 });
+    }
+
+    // The billboard must belong to this store, not just any store the user owns.
+    const ownedBillboard = await prismadb.billboard.findFirst({
+      where: { id: params.billboardId, storeId: params.storeId },
+      select: { id: true },
+    });
+
+    if (!ownedBillboard) {
+      return new NextResponse("Billboard not found in this store", { status: 404 });
     }
 
     const billboard = await prismadb.billboard.delete({
@@ -101,6 +112,16 @@ export async function PATCH(
 
     if (!storeByUserId) {
       return new NextResponse("Unauthorized", { status: 405 });
+    }
+
+    // The billboard must belong to this store, not just any store the user owns.
+    const ownedBillboard = await prismadb.billboard.findFirst({
+      where: { id: params.billboardId, storeId: params.storeId },
+      select: { id: true },
+    });
+
+    if (!ownedBillboard) {
+      return new NextResponse("Billboard not found in this store", { status: 404 });
     }
 
     const billboard = await prismadb.billboard.update({

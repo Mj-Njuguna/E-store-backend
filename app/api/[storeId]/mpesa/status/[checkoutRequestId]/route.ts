@@ -63,13 +63,13 @@ export async function GET(
         }
       } catch (error) {
         // Daraja unavailable or rate-limited: report pending and let the client retry.
-        console.log("[MPESA_STATUS_QUERY]", error);
+        console.error("[MPESA_STATUS_QUERY]", error);
       }
     }
 
     return jsonOk({ status: "pending", message: "" });
   } catch (error) {
-    console.log("[MPESA_STATUS]", error);
+    console.error("[MPESA_STATUS]", error);
     return jsonError("Could not check payment status", 500);
   }
 }

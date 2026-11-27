@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import prismadb from "@/lib/prismadb";
+import { corsHeaders } from "@/lib/api-response";
 import { auth } from "@clerk/nextjs";
 
 export async function GET(
@@ -18,7 +19,7 @@ export async function GET(
       }
     });
   
-    return NextResponse.json(size);
+    return NextResponse.json(size, { headers: corsHeaders });
   } catch (error) {
     console.log('[SIZE_GET]', error);
     return new NextResponse("Internal error", { status: 500 });
@@ -49,6 +50,16 @@ export async function DELETE(
 
     if (!storeByUserId) {
       return new NextResponse("Unauthorized", { status: 405 });
+    }
+
+    // The size must belong to this store, not just any store the user owns.
+    const ownedSize = await prismadb.size.findFirst({
+      where: { id: params.sizeId, storeId: params.storeId },
+      select: { id: true },
+    });
+
+    if (!ownedSize) {
+      return new NextResponse("Size not found in this store", { status: 404 });
     }
 
     const size = await prismadb.size.delete({
@@ -102,6 +113,16 @@ export async function PATCH(
 
     if (!storeByUserId) {
       return new NextResponse("Unauthorized", { status: 405 });
+    }
+
+    // The size must belong to this store, not just any store the user owns.
+    const ownedSize = await prismadb.size.findFirst({
+      where: { id: params.sizeId, storeId: params.storeId },
+      select: { id: true },
+    });
+
+    if (!ownedSize) {
+      return new NextResponse("Size not found in this store", { status: 404 });
     }
 
     const size = await prismadb.size.update({

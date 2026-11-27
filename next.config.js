@@ -5,7 +5,8 @@ const nextConfig = {
   },
   swcMinify: true,
   compiler: {
-    removeConsole: process.env.NODE_ENV === "production",
+    // Keep error/warn logs in production so API failures show up in Vercel logs.
+    removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
   },
   experimental: {
     optimizeCss: true,

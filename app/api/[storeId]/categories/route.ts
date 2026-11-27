@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
 
 import prismadb from '@/lib/prismadb';
+import { corsHeaders } from "@/lib/api-response";
  
 export async function POST(
   req: Request,
@@ -71,7 +72,7 @@ export async function GET(
       }
     });
   
-    return NextResponse.json(categories);
+    return NextResponse.json(categories, { headers: corsHeaders });
   } catch (error) {
     console.log('[CATEGORIES_GET]', error);
     return new NextResponse("Internal error", { status: 500 });

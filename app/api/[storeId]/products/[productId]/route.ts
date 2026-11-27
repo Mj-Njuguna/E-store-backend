@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs";
 
 import prismadb from "@/lib/prismadb";
+import { corsHeaders } from "@/lib/api-response";
 
 export async function GET(
   req: Request,
@@ -24,7 +25,7 @@ export async function GET(
       }
     });
   
-    return NextResponse.json(product);
+    return NextResponse.json(product, { headers: corsHeaders });
   } catch (error) {
     console.log('[PRODUCT_GET]', error);
     return new NextResponse("Internal error", { status: 500 });
@@ -55,6 +56,16 @@ export async function DELETE(
 
     if (!storeByUserId) {
       return new NextResponse("Unauthorized", { status: 405 });
+    }
+
+    // The product must belong to this store, not just any store the user owns.
+    const ownedProduct = await prismadb.product.findFirst({
+      where: { id: params.productId, storeId: params.storeId },
+      select: { id: true },
+    });
+
+    if (!ownedProduct) {
+      return new NextResponse("Product not found in this store", { status: 404 });
     }
 
     const product = await prismadb.product.delete({
@@ -123,6 +134,16 @@ export async function PATCH(
 
     if (!storeByUserId) {
       return new NextResponse("Unauthorized", { status: 405 });
+    }
+
+    // The product must belong to this store, not just any store the user owns.
+    const ownedProduct = await prismadb.product.findFirst({
+      where: { id: params.productId, storeId: params.storeId },
+      select: { id: true },
+    });
+
+    if (!ownedProduct) {
+      return new NextResponse("Product not found in this store", { status: 404 });
     }
 
     await prismadb.product.update({
