@@ -1,6 +1,8 @@
-import { initiateStkPush } from "@/lib/mpesa";
+import { initiateStkPush, getCallbackUrl } from "@/lib/mpesa";
 import prismadb from "@/lib/prismadb";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
+
+const MAX_QUANTITY_PER_ITEM = 100;
 
 export async function OPTIONS() {
   return corsPreflight();
@@ -8,8 +10,10 @@ export async function OPTIONS() {
 
 /**
  * Start an M-Pesa STK push for the storefront cart and create a pending order.
- * Body: { phone: "2547XXXXXXXX", amount: number, userId: string, items: [{ id, quantity }] }
- * Returns: { checkoutRequestId, orderId }
+ * Body: { phone: "2547XXXXXXXX", amount?: number, userId: string, items: [{ id, quantity }] }
+ * The charged amount is always computed here from database prices. If the client
+ * sends `amount` and it differs (prices changed / tampered), the request is rejected.
+ * Returns: { checkoutRequestId, orderId, amount }
  */
 export async function POST(
   req: Request,
@@ -22,41 +26,88 @@ export async function POST(
     return jsonError("Invalid JSON body", 400);
   }
 
-  const { phone, amount, userId, items } = body ?? {};
+  const { phone, amount: clientAmount, userId, items } = body ?? {};
 
-  if (!phone || !amount || !userId || !items?.length) {
-    return jsonError("phone, amount, userId and items are required", 400);
+  if (!phone || !userId || !Array.isArray(items) || items.length === 0) {
+    return jsonError("phone, userId and items are required", 400);
   }
 
-  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || new URL(req.url).origin;
-  const callbackUrl = `${backendUrl}/api/${params.storeId}/mpesa/callback`;
+  if (!/^2547\d{8}$|^2541\d{8}$/.test(String(phone))) {
+    return jsonError("Phone must be in the format 2547XXXXXXXX", 400);
+  }
+
+  // Merge duplicate lines and validate quantities.
+  const quantities = new Map<string, number>();
+  for (const item of items) {
+    const id = typeof item?.id === "string" ? item.id : "";
+    const quantity = item?.quantity === undefined ? 1 : Number(item.quantity);
+    if (!id || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY_PER_ITEM) {
+      return jsonError("Each item needs an id and a whole-number quantity between 1 and 100", 400);
+    }
+    quantities.set(id, (quantities.get(id) ?? 0) + quantity);
+  }
 
   try {
-    const stk = await initiateStkPush({ phone, amount, callbackUrl });
+    const products = await prismadb.product.findMany({
+      where: {
+        id: { in: Array.from(quantities.keys()) },
+        storeId: params.storeId,
+        isArchived: false,
+      },
+      select: { id: true, name: true, price: true },
+    });
+
+    if (products.length !== quantities.size) {
+      return jsonError(
+        "Some items in your cart are no longer available. Please remove them and try again.",
+        409
+      );
+    }
+
+    // Sum in cents to avoid floating-point drift, then round up: M-Pesa only accepts whole KES.
+    const totalCents = products.reduce(
+      (sum, product) =>
+        sum + Math.round(Number(product.price) * 100) * (quantities.get(product.id) ?? 0),
+      0
+    );
+    const amount = Math.ceil(totalCents / 100);
+
+    if (amount < 1) {
+      return jsonError("Order total must be at least KES 1", 400);
+    }
+
+    if (clientAmount !== undefined && Number(clientAmount) !== amount) {
+      return jsonError(
+        `Prices have changed. Your new total is KES ${amount}. Please review your cart and try again.`,
+        409
+      );
+    }
+
+    const stk = await initiateStkPush({ phone, amount, callbackUrl: getCallbackUrl(req, params.storeId) });
 
     if (!stk.ok) {
       return jsonError(stk.message, 502);
     }
-
-    const productIds: string[] = items.map((item: { id: string }) => item.id);
 
     const order = await prismadb.order.create({
       data: {
         storeId: params.storeId,
         isPaid: false,
         paymentStatus: "pending",
+        amount,
         phone,
         userId,
         checkoutRequestId: stk.checkoutRequestId,
         orderItems: {
-          create: productIds.map((productId) => ({
-            product: { connect: { id: productId } },
+          create: products.map((product) => ({
+            product: { connect: { id: product.id } },
+            quantity: quantities.get(product.id) ?? 1,
           })),
         },
       },
     });
 
-    return jsonOk({ checkoutRequestId: stk.checkoutRequestId, orderId: order.id });
+    return jsonOk({ checkoutRequestId: stk.checkoutRequestId, orderId: order.id, amount });
   } catch (error) {
     console.log("[MPESA_STKPUSH]", error);
     return jsonError("Could not start M-Pesa payment. Please try again.", 500);

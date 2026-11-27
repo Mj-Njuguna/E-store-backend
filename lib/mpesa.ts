@@ -1,7 +1,30 @@
+import { timingSafeEqual } from "crypto";
+
 const DARAJA_BASE_URL =
   process.env.MPESA_ENV === "production"
     ? "https://api.safaricom.co.ke"
     : "https://sandbox.safaricom.co.ke";
+
+/**
+ * Daraja does not sign callbacks, so the callback URL carries a secret path
+ * segment (MPESA_CALLBACK_SECRET). Requests without it are rejected.
+ */
+export const getCallbackUrl = (req: Request, storeId: string) => {
+  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || new URL(req.url).origin;
+  const secret = process.env.MPESA_CALLBACK_SECRET;
+  const base = `${backendUrl}/api/${storeId}/mpesa/callback`;
+  return secret ? `${base}/${encodeURIComponent(secret)}` : base;
+};
+
+/** Constant-time check of the callback token. True when no secret is configured. */
+export const isValidCallbackToken = (token: string | undefined) => {
+  const secret = process.env.MPESA_CALLBACK_SECRET;
+  if (!secret) return true;
+  if (!token) return false;
+  const a = Buffer.from(token);
+  const b = Buffer.from(secret);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
 
 export const getMpesaAccessToken = async (): Promise<string> => {
   const { MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET } = process.env;
