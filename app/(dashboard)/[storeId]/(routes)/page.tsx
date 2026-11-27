@@ -1,73 +1,67 @@
-import { CreditCard, DollarSign, Package } from "lucide-react";
+import { getDashboardData, parseRange } from "@/actions/get-dashboard-data";
+import { KpiStrip } from "@/components/dashboard/kpi-strip";
+import { Panel } from "@/components/dashboard/panel";
+import { PaymentOutcomes } from "@/components/dashboard/payment-outcomes";
+import { RangePicker } from "@/components/dashboard/range-picker";
+import { RankedBars } from "@/components/dashboard/ranked-bars";
+import { RecentOrders } from "@/components/dashboard/recent-orders";
+import { RevenueChart } from "@/components/dashboard/revenue-chart";
 
-import { Separator } from "@/components/ui/separator";
-import { Overview } from "@/components/overview";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
-import { getTotalRevenue } from "@/actions/get-total-revenue";
-import { getSalesCount } from "@/actions/get-sales-count";
-import { getGraphRevenue } from "@/actions/get-graph-revenue";
-import { getStockCount } from "@/actions/get-stock-count";
-import { formatter } from "@/lib/utils";
+export const dynamic = "force-dynamic";
 
 interface DashboardPageProps {
-  params: {
-    storeId: string;
-  };
-};
+  params: { storeId: string };
+  searchParams: { range?: string | string[] };
+}
 
-const DashboardPage: React.FC<DashboardPageProps> = async ({ 
-  params
-}) => {
-  const totalRevenue = await getTotalRevenue(params.storeId);
-  const graphRevenue = await getGraphRevenue(params.storeId);
-  const salesCount = await getSalesCount(params.storeId);
-  const stockCount = await getStockCount(params.storeId);
+const DashboardPage = async ({ params, searchParams }: DashboardPageProps) => {
+  const range = parseRange(searchParams?.range);
+  const data = await getDashboardData(params.storeId, range);
 
   return (
-    <div className="flex-col">
-      <div className="flex-1 space-y-4 p-8 pt-6">
-        <Heading title="Dashboard" description="Overview of your store" />
-        <Separator />
-        <div className="grid gap-4 grid-cols-3">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">
-                Total Revenue
-              </CardTitle>
-              <DollarSign className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{formatter.format(totalRevenue)}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Sales</CardTitle>
-              <CreditCard className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">+{salesCount}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Products In Stock</CardTitle>
-              <Package className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stockCount}</div>
-            </CardContent>
-          </Card>
+    <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6 lg:p-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold sm:text-3xl">Overview</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {data.rangeLabel}, {data.periodLabel}. Changes compare with the period before.
+          </p>
         </div>
-        <Card className="col-span-4">
-          <CardHeader>
-            <CardTitle>Overview</CardTitle>
-          </CardHeader>
-          <CardContent className="pl-2">
-            <Overview data={graphRevenue} />
-          </CardContent>
-        </Card>
+        <RangePicker storeId={params.storeId} value={range} />
+      </div>
+
+      <KpiStrip kpis={data.kpis} />
+
+      <Panel title="Revenue over time" description="Paid orders only, in Nairobi time">
+        <RevenueChart data={data.series} />
+      </Panel>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title="Revenue by brand" description="Each order's value split across its items">
+          <RankedBars
+            rows={data.byCategory.map((c) => ({ key: c.name, ...c }))}
+            emptyText="No brand sales in this period."
+          />
+        </Panel>
+        <Panel title="M-Pesa checkout outcomes" description="Every payment prompt sent in this period">
+          <PaymentOutcomes
+            outcomes={data.outcomes}
+            total={data.attemptCount}
+            failureReasons={data.failureReasons}
+          />
+        </Panel>
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title="Top products" description="By revenue in this period">
+          <RankedBars
+            rows={data.topProducts.map((p) => ({ key: p.id, ...p }))}
+            emptyText="No products sold in this period."
+          />
+        </Panel>
+        <Panel title="Latest orders" description="Across all time, newest first">
+          <RecentOrders orders={data.recentOrders} storeId={params.storeId} />
+        </Panel>
       </div>
     </div>
   );

@@ -5,73 +5,53 @@ import { useParams, usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils"
 
+const SECTIONS = [
+  { path: "", label: "Overview" },
+  { path: "/orders", label: "Orders" },
+  { path: "/products", label: "Products" },
+  { path: "/categories", label: "Categories" },
+  { path: "/billboards", label: "Billboards" },
+  { path: "/sizes", label: "Sizes" },
+  { path: "/colors", label: "Colors" },
+  { path: "/settings", label: "Settings" },
+];
+
 export function MainNav({
   className,
   ...props
 }: React.HTMLAttributes<HTMLElement>) {
   const pathname = usePathname();
   const params = useParams();
-
-  const routes = [
-    {
-      href: `/${params.storeId}`,
-      label: 'Overview',
-      active: pathname === `/${params.storeId}`,
-    },
-    {
-      href: `/${params.storeId}/billboards`,
-      label: 'Billboards',
-      active: pathname === `/${params.storeId}/billboards`,
-    },
-    {
-      href: `/${params.storeId}/categories`,
-      label: 'Categories',
-      active: pathname === `/${params.storeId}/categories`,
-    },
-    {
-      href: `/${params.storeId}/sizes`,
-      label: 'Sizes',
-      active: pathname === `/${params.storeId}/sizes`,
-    },
-    {
-      href: `/${params.storeId}/colors`,
-      label: 'Colors',
-      active: pathname === `/${params.storeId}/colors`,
-    },
-    {
-      href: `/${params.storeId}/products`,
-      label: 'Products',
-      active: pathname === `/${params.storeId}/products`,
-    },
-    {
-      href: `/${params.storeId}/orders`,
-      label: 'Orders',
-      active: pathname === `/${params.storeId}/orders`,
-    },
-    {
-      href: `/${params.storeId}/settings`,
-      label: 'Settings',
-      active: pathname === `/${params.storeId}/settings`,
-    },
-  ]
+  const base = `/${params.storeId}`;
 
   return (
     <nav
-      className={cn("flex items-center space-x-4 lg:space-x-6", className)}
+      aria-label="Store sections"
+      className={cn("-mb-px flex items-stretch overflow-x-auto [scrollbar-width:none]", className)}
       {...props}
     >
-      {routes.map((route) => (
-        <Link
-          key={route.href}
-          href={route.href}
-          className={cn(
-            'text-sm font-medium transition-colors hover:text-primary',
-            route.active ? 'text-black dark:text-white' : 'text-muted-foreground'
-          )}
-        >
-          {route.label}
-      </Link>
-      ))}
+      {SECTIONS.map((section) => {
+        const href = `${base}${section.path}`;
+        // Overview matches exactly; other sections also match their nested pages (e.g. /products/new).
+        const active = section.path === ""
+          ? pathname === base
+          : pathname === href || pathname.startsWith(`${href}/`);
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex shrink-0 items-center border-b-2 px-3 py-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              active
+                ? "border-brand font-medium text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {section.label}
+          </Link>
+        );
+      })}
     </nav>
   )
 };

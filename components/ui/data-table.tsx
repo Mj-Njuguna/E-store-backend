@@ -26,12 +26,16 @@ interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[]
   data: TData[],
   searchKey: string;
+  searchPlaceholder?: string;
+  emptyText?: string;
 }
 
 export function DataTable<TData, TValue>({
   columns,
   data,
   searchKey,
+  searchPlaceholder = "Search",
+  emptyText = "Nothing here yet.",
 }: DataTableProps<TData, TValue>) {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const table = useReactTable({
@@ -48,17 +52,18 @@ export function DataTable<TData, TValue>({
 
   return (
     <div>
-      <div className="flex items-center py-4">
+      <div className="flex items-center pb-3">
         <Input
-          placeholder="Search"
+          placeholder={searchPlaceholder}
+          aria-label={searchPlaceholder}
           value={(table.getColumn(searchKey)?.getFilterValue() as string) ?? ""}
           onChange={(event) =>
             table.getColumn(searchKey)?.setFilterValue(event.target.value)
           }
-          className="max-w-sm"
+          className="max-w-sm bg-card"
         />
       </div>
-      <div className="rounded-md border">
+      <div className="border bg-card">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -94,15 +99,19 @@ export function DataTable<TData, TValue>({
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center">
-                  No results.
+                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
+                  {table.getState().columnFilters.length ? "No matches. Try a different search." : emptyText}
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
       </div>
-      <div className="flex items-center justify-end space-x-2 py-4">
+      <div className="flex items-center justify-between gap-2 py-3">
+        <p className="text-sm text-muted-foreground tabular">
+          Page {table.getState().pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}
+        </p>
+        <div className="flex gap-2">
         <Button
           variant="outline"
           size="sm"
@@ -119,6 +128,7 @@ export function DataTable<TData, TValue>({
         >
           Next
         </Button>
+        </div>
       </div>
     </div>
   )

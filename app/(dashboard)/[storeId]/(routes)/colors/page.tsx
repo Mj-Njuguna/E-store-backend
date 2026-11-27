@@ -28,7 +28,7 @@ const ColorsPage = async ({
 
   return (
     <div className="flex-col">
-      <div className="flex-1 space-y-4 p-8 pt-6">
+      <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6 lg:p-8">
         <ColorClient data={formattedColors} />
       </div>
     </div>

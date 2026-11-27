@@ -1,11 +1,10 @@
-import { format } from "date-fns";
-
 import prismadb from "@/lib/prismadb";
-import { formatter } from "@/lib/utils";
+import { orderOutcome, orderValue } from "@/lib/order-metrics";
 
-import { OrderColumn } from "./components/columns"
+import { OrderColumn } from "./components/columns";
 import { OrderClient } from "./components/client";
 
+export const dynamic = "force-dynamic";
 
 const OrdersPage = async ({
   params
@@ -19,7 +18,7 @@ const OrdersPage = async ({
     include: {
       orderItems: {
         include: {
-          product: true
+          product: { select: { id: true, name: true, price: true } }
         }
       }
     },
@@ -28,23 +27,29 @@ const OrdersPage = async ({
     }
   });
 
-  const formattedOrders: OrderColumn[] = orders.map((item) => ({
-    id: item.id,
-    phone: item.phone,
-    address: item.address,
-    products: item.orderItems.map((orderItem) => orderItem.product.name).join(', '),
-    totalPrice: formatter.format(item.orderItems.reduce((total, item) => {
-      return total + Number(item.product.price)
-    }, 0)),
-    isPaid: item.isPaid,
-    createdAt: format(item.createdAt, 'MMMM do, yyyy'),
-  }));
+  const now = Date.now();
+
+  const formattedOrders: OrderColumn[] = orders.map((order) => {
+    const outcome = orderOutcome(order, now);
+    return {
+      id: order.id,
+      createdAt: order.createdAt.toISOString(),
+      products: order.orderItems
+        .map((item) => (item.quantity > 1 ? `${item.product.name} x${item.quantity}` : item.product.name))
+        .join(", "),
+      units: order.orderItems.reduce((sum, item) => sum + (item.quantity || 1), 0),
+      amount: orderValue(order),
+      outcome,
+      failureReason: outcome === "failed" ? order.paymentMessage : "",
+      // The M-Pesa receipt number is stored in Order.address by the payment callback.
+      receipt: outcome === "paid" ? order.address : "",
+      phone: order.phone,
+    };
+  });
 
   return (
-    <div className="flex-col">
-      <div className="flex-1 space-y-4 p-8 pt-6">
-        <OrderClient data={formattedOrders} />
-      </div>
+    <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6 lg:p-8">
+      <OrderClient data={formattedOrders} />
     </div>
   );
 };

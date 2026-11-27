@@ -31,7 +31,12 @@ export async function GET(
     }
 
     if (order.paymentStatus !== "pending") {
-      return jsonOk({ status: order.paymentStatus, message: order.paymentMessage });
+      return jsonOk({
+        status: order.paymentStatus,
+        message: order.paymentMessage,
+        // M-Pesa receipt number (stored in `address`), only set once the callback confirmed payment.
+        receipt: order.paymentStatus === "completed" ? order.address : "",
+      });
     }
 
     // Callback hasn't arrived yet: fall back to asking Daraja directly, at most
@@ -47,8 +52,9 @@ export async function GET(
         const result = await queryStkPush(params.checkoutRequestId);
 
         if (result.state === "completed") {
+          // Daraja's query has no receipt number; it arrives later with the callback.
           await markOrderPaid(params.checkoutRequestId);
-          return jsonOk({ status: "completed", message: "" });
+          return jsonOk({ status: "completed", message: "", receipt: "" });
         }
 
         if (result.state === "failed") {
