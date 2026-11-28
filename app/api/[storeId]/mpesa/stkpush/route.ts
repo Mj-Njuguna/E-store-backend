@@ -2,7 +2,8 @@ import { initiateStkPush, getCallbackUrl, MpesaAuthError } from "@/lib/mpesa";
 import prismadb from "@/lib/prismadb";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
 
-const MAX_QUANTITY_PER_ITEM = 100;
+// Every listing is one physical pair, so an order can hold at most one of each.
+const MAX_QUANTITY_PER_ITEM = 1;
 
 export async function OPTIONS() {
   return corsPreflight();
@@ -42,9 +43,13 @@ export async function POST(
     const id = typeof item?.id === "string" ? item.id : "";
     const quantity = item?.quantity === undefined ? 1 : Number(item.quantity);
     if (!id || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY_PER_ITEM) {
-      return jsonError("Each item needs an id and a whole-number quantity between 1 and 100", 400);
+      return jsonError("Each pair is one of a kind: you can buy one of each listing", 400);
     }
-    quantities.set(id, (quantities.get(id) ?? 0) + quantity);
+    const total = (quantities.get(id) ?? 0) + quantity;
+    if (total > MAX_QUANTITY_PER_ITEM) {
+      return jsonError("Each pair is one of a kind: you can buy one of each listing", 400);
+    }
+    quantities.set(id, total);
   }
 
   // Each step reports which stage failed so live errors can be diagnosed.
