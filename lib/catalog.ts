@@ -102,70 +102,104 @@ const sortItems = (items: CatalogItem[], sort: CatalogSort, q: string) => {
 
 export type CatalogQuery = {
   q?: string;
-  category?: string;
-  size?: string;
-  color?: string;
+  /** Category ids (OR). Empty = all. */
+  categories: string[];
+  /** EU size values (OR). Empty = all. */
+  sizes: string[];
+  /** Colour ids (OR). Empty = all. */
+  colors: string[];
+  minPrice?: number;
+  maxPrice?: number;
   sort: CatalogSort;
+  /** 0 is allowed: returns no items but the total and facets ("Show N pairs"). */
   limit: number;
   offset: number;
   includeSold: boolean;
 };
 
+type Dimension = "category" | "size" | "color" | "price";
+
+/**
+ * Filter, sort and page the catalog.
+ *
+ * Filters are OR within a dimension (size 38 or 39.5) and AND across
+ * dimensions. Facets are disjunctive: each dimension's counts apply every
+ * other active filter but not its own, so selecting one size still shows how
+ * many pairs the other sizes would add.
+ */
 export const queryCatalog = async (storeId: string, query: CatalogQuery) => {
   const q = query.q?.trim() ?? "";
   const all = (await loadProducts(storeId)).map(toItem);
 
-  // Base set for facets: search + brand (+ sold), not size/colour.
-  const base = all.filter(
-    (item) =>
-      (query.includeSold || !item.isSold) &&
-      (!query.category || item.categoryId === query.category) &&
-      (!q || searchRank(item, q) > 0)
+  // Items in scope at all: search match (+ sold setting). Facet values come from here.
+  const scope = all.filter(
+    (item) => (query.includeSold || !item.isSold) && (!q || searchRank(item, q) > 0)
   );
 
-  const filtered = base.filter(
-    (item) =>
-      (!query.size || item.size?.value === query.size) &&
-      (!query.color || item.colorId === query.color)
-  );
+  const price = (item: CatalogItem) => Number(item.price);
+  const passes: Record<Dimension, (item: CatalogItem) => boolean> = {
+    category: (item) => query.categories.length === 0 || query.categories.includes(item.categoryId),
+    size: (item) => query.sizes.length === 0 || query.sizes.includes(item.size?.value ?? ""),
+    color: (item) => query.colors.length === 0 || query.colors.includes(item.colorId),
+    price: (item) =>
+      (query.minPrice === undefined || price(item) >= query.minPrice) &&
+      (query.maxPrice === undefined || price(item) <= query.maxPrice),
+  };
+  const dimensions = Object.keys(passes) as Dimension[];
 
+  /** Items matching every active filter except `skip`. */
+  const matchingExcept = (skip?: Dimension) =>
+    scope.filter((item) => dimensions.every((d) => d === skip || passes[d](item)));
+
+  const filtered = matchingExcept();
   const sorted = sortItems(filtered, query.sort, q);
 
-  const sizes = Array.from(new Set(base.map((i) => i.size?.value).filter(Boolean) as string[])).sort(
-    (a, b) => parseFloat(a) - parseFloat(b)
-  );
+  // Facet values: everything in scope (count 0 allowed, so selected chips never vanish).
+  const countBy = <T,>(items: CatalogItem[], key: (item: CatalogItem) => T | undefined) => {
+    const counts = new Map<T, number>();
+    for (const item of items) {
+      const k = key(item);
+      if (k !== undefined) counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    return counts;
+  };
 
-  const colorCounts = new Map<string, { id: string; name: string; value: string; count: number }>();
-  const categoryCounts = new Map<string, { id: string; name: string; count: number }>();
-  for (const item of base) {
-    if (item.color) {
-      const entry = colorCounts.get(item.color.id) ?? {
-        id: item.color.id,
-        name: item.color.name,
-        value: item.color.value,
-        count: 0,
-      };
-      entry.count += 1;
-      colorCounts.set(item.color.id, entry);
-    }
-    if (item.category) {
-      const entry = categoryCounts.get(item.category.id) ?? {
-        id: item.category.id,
-        name: item.category.name,
-        count: 0,
-      };
-      entry.count += 1;
-      categoryCounts.set(item.category.id, entry);
-    }
+  const sizeValues = Array.from(
+    new Set(scope.map((i) => i.size?.value).filter(Boolean) as string[])
+  ).sort((a, b) => parseFloat(a) - parseFloat(b));
+  const sizeCountMap = countBy(matchingExcept("size"), (i) => i.size?.value);
+  const sizeCounts = sizeValues.map((value) => ({ value, count: sizeCountMap.get(value) ?? 0 }));
+
+  const colorMeta = new Map<string, { id: string; name: string; value: string }>();
+  const categoryMeta = new Map<string, { id: string; name: string }>();
+  for (const item of scope) {
+    if (item.color) colorMeta.set(item.color.id, { id: item.color.id, name: item.color.name, value: item.color.value });
+    if (item.category) categoryMeta.set(item.category.id, { id: item.category.id, name: item.category.name });
   }
+  const colorCountMap = countBy(matchingExcept("color"), (i) => i.colorId);
+  const categoryCountMap = countBy(matchingExcept("category"), (i) => i.categoryId);
+
+  const colors = Array.from(colorMeta.values())
+    .map((c) => ({ ...c, count: colorCountMap.get(c.id) ?? 0 }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const categories = Array.from(categoryMeta.values())
+    .map((c) => ({ ...c, count: categoryCountMap.get(c.id) ?? 0 }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  const priced = matchingExcept("price").map(price);
+  const priceBounds = priced.length
+    ? { min: Math.min(...priced), max: Math.max(...priced) }
+    : { min: 0, max: 0 };
 
   return {
-    items: sorted.slice(query.offset, query.offset + query.limit),
+    items: query.limit > 0 ? sorted.slice(query.offset, query.offset + query.limit) : [],
     total: sorted.length,
     facets: {
-      sizes,
-      colors: Array.from(colorCounts.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
-      categories: Array.from(categoryCounts.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+      sizes: sizeValues,
+      sizeCounts,
+      colors,
+      categories,
+      price: priceBounds,
     },
   };
 };

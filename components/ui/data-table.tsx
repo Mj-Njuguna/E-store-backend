@@ -25,7 +25,8 @@ import { Input } from "@/components/ui/input"
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[]
   data: TData[],
-  searchKey: string;
+  /** Column to search; omit when a FilterBar above the table handles search. */
+  searchKey?: string;
   searchPlaceholder?: string;
   emptyText?: string;
 }
@@ -52,7 +53,7 @@ export function DataTable<TData, TValue>({
 
   return (
     <div>
-      <div className="flex items-center pb-3">
+      {searchKey && <div className="flex items-center pb-3">
         <Input
           placeholder={searchPlaceholder}
           aria-label={searchPlaceholder}
@@ -62,7 +63,7 @@ export function DataTable<TData, TValue>({
           }
           className="max-w-sm bg-card"
         />
-      </div>
+      </div>}
       <div className="border bg-card">
         <Table>
           <TableHeader>

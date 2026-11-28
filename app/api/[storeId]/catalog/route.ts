@@ -13,8 +13,9 @@ export async function OPTIONS() {
 
 /**
  * Public catalog: search, filter, sort and paginate pairs.
- * Query: q, category, size (EU value), color, sort, limit, offset, includeSold (1/0).
- * Returns: { items, total, facets: { sizes, colors, categories } }
+ * Query: q, category, size (EU values), color — each comma-separated for multi-select —
+ * minPrice, maxPrice (KES), sort, limit (0 = counts only), offset, includeSold (1/0).
+ * Returns: { items, total, facets: { sizes, sizeCounts, colors, categories, price } }
  */
 export async function GET(
   req: Request,
@@ -33,13 +34,29 @@ export async function GET(
     const offsetParam = Number.parseInt(sp.get("offset") ?? "", 10);
     const includeSoldParam = sp.get("includeSold");
 
+    const list = (key: string) =>
+      (sp.get(key) ?? "")
+        .split(",")
+        .map((v) => v.trim())
+        .filter(Boolean)
+        .slice(0, 50);
+    const money = (key: string) => {
+      const raw = sp.get(key);
+      if (raw === null || raw.trim() === "") return undefined;
+      const value = Number(raw);
+      return Number.isFinite(value) && value >= 0 ? value : undefined;
+    };
+
     const result = await queryCatalog(params.storeId, {
       q: sp.get("q")?.slice(0, 100) || undefined,
-      category: sp.get("category") || undefined,
-      size: sp.get("size") || undefined,
-      color: sp.get("color") || undefined,
+      categories: list("category"),
+      sizes: list("size"),
+      colors: list("color"),
+      minPrice: money("minPrice"),
+      maxPrice: money("maxPrice"),
       sort: isSort(sortParam) ? sortParam : settings.defaultSort,
-      limit: Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, MAX_LIMIT) : settings.pageSize,
+      limit:
+        Number.isFinite(limitParam) && limitParam >= 0 ? Math.min(limitParam, MAX_LIMIT) : settings.pageSize,
       offset: Number.isFinite(offsetParam) && offsetParam > 0 ? offsetParam : 0,
       includeSold:
         includeSoldParam === "1" ? true : includeSoldParam === "0" ? false : settings.showSoldOut,
@@ -47,7 +64,7 @@ export async function GET(
 
     return jsonOk(result);
   } catch (error) {
-    console.log("[CATALOG_GET]", error);
+    console.error("[CATALOG_GET]", error);
     return jsonError("Could not load products", 500);
   }
 }

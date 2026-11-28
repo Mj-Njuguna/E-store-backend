@@ -140,12 +140,21 @@ export const CategoryForm: React.FC<CategoryFormProps> = ({
                   <Select disabled={loading} onValueChange={field.onChange} value={field.value} defaultValue={field.value}>
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue defaultValue={field.value} placeholder="Select a billboard" />
+                        <SelectValue defaultValue={field.value} placeholder="Pick a banner image" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
                       {billboards.map((billboard) => (
-                        <SelectItem key={billboard.id} value={billboard.id}>{billboard.label}</SelectItem>
+                        <SelectItem key={billboard.id} value={billboard.id}>
+                          <span className="flex items-center gap-3">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={billboard.imageUrl} alt="" className="h-7 w-16 shrink-0 border border-border object-cover" />
+                            <span>
+                              {billboard.label ||
+                                `Untitled billboard (${new Date(billboard.createdAt).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })})`}
+                            </span>
+                          </span>
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>

@@ -26,8 +26,8 @@ import { AlertModal } from "@/components/modals/alert-modal"
 import ImageUpload from "@/components/ui/image-upload"
 
 const formSchema = z.object({
-  label: z.string().min(1),
-  imageUrl: z.string().min(1),
+  label: z.string().trim().max(80, "Keep the name under 80 characters."),
+  imageUrl: z.string().min(1, "Upload the banner image."),
 });
 
 type BillboardFormValues = z.infer<typeof formSchema>
@@ -120,7 +120,8 @@ export const BillboardForm: React.FC<BillboardFormProps> = ({
               name="imageUrl"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Background image</FormLabel>
+                  <FormLabel>Banner image</FormLabel>
+                  <p className="text-xs text-muted-foreground">Shown full width at the top of brand pages that use this billboard, with no text on it. A wide image (about 3:1) works best.</p>
                   <FormControl>
                     <ImageUpload 
                       value={field.value ? [field.value] : []} 
@@ -139,10 +140,11 @@ export const BillboardForm: React.FC<BillboardFormProps> = ({
               name="label"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Label</FormLabel>
+                  <FormLabel>Name (optional)</FormLabel>
                   <FormControl>
-                    <Input disabled={loading} placeholder="Billboard label" {...field} />
+                    <Input disabled={loading} placeholder="e.g. Jordan drop, March" {...field} />
                   </FormControl>
+                  <p className="text-xs text-muted-foreground">Only you see this. It&apos;s never shown on the store.</p>
                   <FormMessage />
                 </FormItem>
               )}

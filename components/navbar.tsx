@@ -1,8 +1,7 @@
 import { UserButton, auth } from "@clerk/nextjs";
 import { redirect } from "next/navigation";
 
-import StoreSwitcher from "@/components/store-switcher";
-import { MainNav } from "@/components/main-nav";
+import { AdminHeader } from "@/components/admin-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import prismadb from "@/lib/prismadb";
 
@@ -14,24 +13,22 @@ const Navbar = async () => {
   }
 
   const stores = await prismadb.store.findMany({
-    where: {
-      userId,
-    }
+    where: { userId },
+    select: { id: true, name: true, displayName: true, logoUrl: true },
+    orderBy: { createdAt: "asc" },
   });
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-card">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 px-4 sm:px-6 lg:flex-nowrap lg:px-8">
-        <div className="flex h-14 items-center">
-          <StoreSwitcher items={stores} />
-        </div>
-        <div className="ml-auto flex h-14 items-center gap-3 lg:order-last">
+    <AdminHeader
+      stores={stores.map((s) => ({ id: s.id, name: s.displayName || s.name, logoUrl: s.logoUrl }))}
+      storeUrl={process.env.NEXT_PUBLIC_STORE_URL || undefined}
+      actions={
+        <>
           <ThemeToggle />
           <UserButton afterSignOutUrl="/" />
-        </div>
-        <MainNav className="order-last w-full lg:order-none lg:w-auto lg:flex-1" />
-      </div>
-    </header>
+        </>
+      }
+    />
   );
 };
 
