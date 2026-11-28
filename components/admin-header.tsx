@@ -1,17 +1,17 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ExternalLink, Menu, X } from "lucide-react";
 
 import StoreSwitcher from "@/components/store-switcher";
+import StoreLogo, { type StoreLogoData } from "@/components/store-logo";
 import { MainNav, PRIMARY_NAV, SETTINGS_NAV, SETUP_NAV, useIsActive } from "@/components/main-nav";
 import { cn } from "@/lib/utils";
 
-export type HeaderStore = { id: string; name: string; logoUrl: string };
+export type HeaderStore = { id: string; name: string; logo: StoreLogoData };
 
 interface AdminHeaderProps {
   stores: HeaderStore[];
@@ -21,12 +21,10 @@ interface AdminHeaderProps {
 }
 
 const StoreMark = ({ store }: { store?: HeaderStore }) =>
-  store?.logoUrl ? (
-    <span className="relative block h-7 w-24 shrink-0">
-      <Image src={store.logoUrl} alt={store.name} fill sizes="96px" className="object-contain object-left dark:invert" />
-    </span>
+  store ? (
+    <StoreLogo name={store.name} logo={store.logo} base={15} className="max-w-[14rem]" />
   ) : (
-    <span className="wide max-w-[10rem] truncate text-lg font-black tracking-tight">{store?.name ?? "Store"}</span>
+    <span className="wide text-lg font-black tracking-tight">Store</span>
   );
 
 const ViewStoreLink = ({ storeUrl, className }: { storeUrl?: string; className?: string }) =>

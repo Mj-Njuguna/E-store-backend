@@ -2,7 +2,6 @@
 
 import * as z from "zod"
 import axios from "axios"
-import Image from "next/image"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { toast } from "react-hot-toast"
@@ -31,6 +30,7 @@ import {
 } from "@/components/ui/select"
 import { Heading } from "@/components/ui/heading"
 import ImageUpload from "@/components/ui/image-upload"
+import StoreLogo, { LogoIcon } from "@/components/store-logo"
 import { AlertModal } from "@/components/modals/alert-modal"
 import { cn } from "@/lib/utils"
 import {
@@ -42,12 +42,22 @@ import {
   SORTS,
   SORT_LABELS,
   parseSections,
-  storeSettingsSchema,
+  storeSettingsFormSchema,
+  toLogo,
   type HomeSection,
 } from "@/lib/storefront-settings"
+import {
+  IMAGE_STYLES,
+  LOGO_SIZES,
+  LOGO_SIZE_LABELS,
+  LOGO_STYLES,
+  LOGO_STYLE_INFO,
+  initialsOf,
+  isLogoStyle,
+} from "@/lib/logo"
 
 // The form keeps every field required; the API schema allows partial updates.
-const formSchema = storeSettingsSchema.required();
+const formSchema = storeSettingsFormSchema;
 type SettingsFormValues = z.infer<typeof formSchema>
 
 interface SettingsFormProps {
@@ -87,6 +97,41 @@ const Switch = ({
   </button>
 )
 
+/** A row of mutually exclusive options, as one radio group. */
+const Segmented = <T extends string>({
+  value,
+  onChange,
+  options,
+  disabled,
+  label,
+}: {
+  value: T;
+  onChange: (value: T) => void;
+  options: { value: T; label: string }[];
+  disabled?: boolean;
+  label: string;
+}) => (
+  <div role="radiogroup" aria-label={label} className="inline-flex border border-foreground">
+    {options.map((o, i) => (
+      <button
+        key={o.value}
+        type="button"
+        role="radio"
+        aria-checked={value === o.value}
+        disabled={disabled}
+        onClick={() => onChange(o.value)}
+        className={cn(
+          "px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50",
+          i > 0 && "border-l border-foreground",
+          value === o.value ? "bg-foreground text-background" : "bg-card hover:bg-muted"
+        )}
+      >
+        {o.label}
+      </button>
+    ))}
+  </div>
+)
+
 /** One settings group: title and explanation on the left, fields on the right. */
 const Section = ({
   title,
@@ -122,6 +167,15 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
       displayName: initialData.displayName,
       logoUrl: initialData.logoUrl,
       faviconUrl: initialData.faviconUrl,
+      logoStyle: isLogoStyle(initialData.logoStyle) ? initialData.logoStyle : "box",
+      logoMonogram: initialData.logoMonogram,
+      logoSize: (LOGO_SIZES as readonly string[]).includes(initialData.logoSize)
+        ? (initialData.logoSize as SettingsFormValues["logoSize"])
+        : "md",
+      logoTrim: initialData.logoTrim,
+      logoKnockout: initialData.logoKnockout,
+      logoFooter: (["same", "white", "custom"] as const).find((v) => v === initialData.logoFooter) ?? "same",
+      logoDarkUrl: initialData.logoDarkUrl,
       heroTitle: initialData.heroTitle,
       heroText: initialData.heroText,
       homeSections: parseSections(initialData.homeSections),
@@ -167,6 +221,25 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
   const name = form.watch("name");
   const displayName = form.watch("displayName");
   const logoUrl = form.watch("logoUrl");
+  const logoStyle = form.watch("logoStyle");
+  const logoFooter = form.watch("logoFooter");
+  const faviconUrl = form.watch("faviconUrl");
+  const shopName = displayName || name || "E-Shop";
+  const usesImage = IMAGE_STYLES.includes(logoStyle);
+  const watched = form.watch();
+  const previewLogo = toLogo({
+    name: watched.name,
+    displayName: watched.displayName,
+    logoUrl: watched.logoUrl,
+    faviconUrl: watched.faviconUrl,
+    logoStyle: watched.logoStyle,
+    logoMonogram: watched.logoMonogram,
+    logoSize: watched.logoSize,
+    logoTrim: watched.logoTrim,
+    logoKnockout: watched.logoKnockout,
+    logoFooter: watched.logoFooter,
+    logoDarkUrl: watched.logoDarkUrl,
+  });
   const sections = form.watch("homeSections");
   const announcementText = form.watch("announcementText");
 
@@ -223,8 +296,8 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
           </Section>
 
           <Section
-            title="Branding"
-            description="How your shop appears in the header, footer and browser tab."
+            title="Logo"
+            description="How your shop is named and marked in the header, footer and browser tab. The first three styles are drawn from your shop name, so no file is needed."
           >
             <FormField
               control={form.control}
@@ -240,27 +313,199 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                 </FormItem>
               )}
             />
+
             <FormField
               control={form.control}
-              name="logoUrl"
+              name="logoStyle"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Logo</FormLabel>
-                  <FormControl>
-                    <ImageUpload
-                      value={field.value ? [field.value] : []}
-                      disabled={loading}
-                      onChange={(url) => field.onChange(url)}
-                      onRemove={() => field.onChange("")}
-                    />
-                  </FormControl>
-                  <FormDescription>
-                    A wide logo on a transparent background works best. Without a logo, the shop name is shown.
-                  </FormDescription>
+                  <FormLabel id="logo-style-label">Style</FormLabel>
+                  <div role="radiogroup" aria-labelledby="logo-style-label" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {LOGO_STYLES.map((style) => {
+                      const selected = field.value === style;
+                      const needsUpload = IMAGE_STYLES.includes(style) && !logoUrl;
+                      return (
+                        <button
+                          key={style}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          disabled={loading}
+                          onClick={() => field.onChange(style)}
+                          className={cn(
+                            "flex flex-col border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                            selected ? "border-foreground ring-2 ring-brand" : "border-border hover:border-foreground"
+                          )}
+                        >
+                          <span className="flex h-20 items-center overflow-hidden bg-[#E6E6E3] px-4">
+                            {needsUpload ? (
+                              <span className="text-sm text-[#5C5C5A]">Upload a file to use this style</span>
+                            ) : (
+                              <StoreLogo name={shopName} logo={{ ...previewLogo, style }} tone="light" base={18} className="max-w-full" />
+                            )}
+                          </span>
+                          <span className="border-t border-border p-3">
+                            <span className="block text-sm font-bold">{LOGO_STYLE_INFO[style].label}</span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">{LOGO_STYLE_INFO[style].hint}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}
             />
+
+            {logoStyle === "monogram" && (
+              <FormField
+                control={form.control}
+                name="logoMonogram"
+                render={({ field }) => (
+                  <FormItem className="max-w-[12rem]">
+                    <FormLabel>Letters</FormLabel>
+                    <FormControl>
+                      <Input
+                        disabled={loading}
+                        maxLength={3}
+                        placeholder={initialsOf(shopName)}
+                        {...field}
+                        onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+                      />
+                    </FormControl>
+                    <FormDescription>Up to 3. Leave empty to use your initials.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+
+            {usesImage && (
+              <div className="space-y-6 border-l-2 border-brand pl-5">
+                <FormField
+                  control={form.control}
+                  name="logoUrl"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{logoStyle === "symbol" ? "Symbol" : "Logo file"}</FormLabel>
+                      <FormControl>
+                        <ImageUpload
+                          variant="logo"
+                          label={field.value ? "Replace file" : "Upload a file"}
+                          value={field.value ? [field.value] : []}
+                          disabled={loading}
+                          onChange={(url) => field.onChange(url)}
+                          onRemove={() => field.onChange("")}
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        {logoStyle === "symbol"
+                          ? "A square-ish icon or mascot. PNG or SVG with a transparent background works best."
+                          : "A wide logo. PNG or SVG with a transparent background works best."}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <div className="grid max-w-xl gap-4">
+                  <FormField
+                    control={form.control}
+                    name="logoTrim"
+                    render={({ field }) => (
+                      <FormItem className="flex items-start justify-between gap-6 space-y-0">
+                        <div>
+                          <FormLabel>Crop empty edges</FormLabel>
+                          <FormDescription>Removes blank space around the logo so it fills its spot.</FormDescription>
+                        </div>
+                        <Switch checked={field.value} onChange={field.onChange} disabled={loading} label="Crop empty edges" />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="logoKnockout"
+                    render={({ field }) => (
+                      <FormItem className="flex items-start justify-between gap-6 space-y-0">
+                        <div>
+                          <FormLabel>Remove background colour</FormLabel>
+                          <FormDescription>
+                            For a logo on a solid white or black box. Parts of the logo in the same colour become see-through too.
+                          </FormDescription>
+                        </div>
+                        <Switch checked={field.value} onChange={field.onChange} disabled={loading} label="Remove background colour" />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+                <FormField
+                  control={form.control}
+                  name="logoFooter"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>On the black footer</FormLabel>
+                      <div>
+                        <Segmented
+                          value={field.value}
+                          onChange={field.onChange}
+                          disabled={loading}
+                          label="Logo on the black footer"
+                          options={[
+                            { value: "same", label: "As uploaded" },
+                            { value: "white", label: "All white" },
+                            { value: "custom", label: "Light version" },
+                          ]}
+                        />
+                      </div>
+                      <FormDescription>A dark logo disappears on black. Show it in white, or upload a light version.</FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                {logoFooter === "custom" && (
+                  <FormField
+                    control={form.control}
+                    name="logoDarkUrl"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Light version</FormLabel>
+                        <FormControl>
+                          <ImageUpload
+                            variant="logo"
+                            label={field.value ? "Replace file" : "Upload a file"}
+                            value={field.value ? [field.value] : []}
+                            disabled={loading}
+                            onChange={(url) => field.onChange(url)}
+                            onRemove={() => field.onChange("")}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+              </div>
+            )}
+
+            <FormField
+              control={form.control}
+              name="logoSize"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Size</FormLabel>
+                  <div>
+                    <Segmented
+                      value={field.value}
+                      onChange={field.onChange}
+                      disabled={loading}
+                      label="Logo size"
+                      options={LOGO_SIZES.map((v) => ({ value: v, label: LOGO_SIZE_LABELS[v] }))}
+                    />
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
             <FormField
               control={form.control}
               name="faviconUrl"
@@ -269,31 +514,42 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                   <FormLabel>Browser tab icon</FormLabel>
                   <FormControl>
                     <ImageUpload
+                      variant="logo"
+                      label={field.value ? "Replace icon" : "Upload an icon"}
                       value={field.value ? [field.value] : []}
                       disabled={loading}
                       onChange={(url) => field.onChange(url)}
                       onRemove={() => field.onChange("")}
                     />
                   </FormControl>
-                  <FormDescription>A square image, at least 64 × 64 pixels.</FormDescription>
+                  <FormDescription>
+                    Optional: a square image, at least 64 × 64 pixels. Without one, the icon is made from your logo, as in the preview.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
+
             <div>
-              <p className="text-sm font-medium">Header preview</p>
-              <div className="mt-2 flex h-16 max-w-xl items-center gap-6 border border-foreground bg-[#E6E6E3] px-5 text-black">
-                {logoUrl ? (
-                  <span className="relative block h-8 w-40">
-                    <Image src={logoUrl} alt="Logo preview" fill sizes="160px" className="object-contain object-left" />
+              <p className="text-sm font-medium">Preview</p>
+              <div className="mt-2 max-w-2xl border border-foreground">
+                <div className="flex h-16 items-center gap-6 overflow-hidden bg-[#E6E6E3] px-5 text-black">
+                  <StoreLogo name={shopName} logo={previewLogo} tone="light" className="max-w-[60%]" />
+                  <span className="text-sm font-semibold text-[#5C5C5A]">Nike</span>
+                  <span className="text-sm font-semibold text-[#5C5C5A]">Adidas</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-6 overflow-hidden bg-black px-5 py-7">
+                  <StoreLogo name={shopName} logo={previewLogo} tone="dark" base={30} className="max-w-full" />
+                  <span className="flex items-center gap-2 bg-[#2a2a2a] py-1.5 pl-2 pr-4 text-xs text-white">
+                    {faviconUrl || previewLogo.iconUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={faviconUrl || previewLogo.iconUrl} alt="" className="h-4 w-4 object-contain" />
+                    ) : (
+                      <LogoIcon logo={previewLogo} name={shopName} size={16} />
+                    )}
+                    <span className="max-w-[8rem] truncate">{shopName}</span>
                   </span>
-                ) : (
-                  <span className="text-xl font-black" style={{ fontVariationSettings: '"wdth" 125' }}>
-                    {displayName || name || "E-Shop"}
-                  </span>
-                )}
-                <span className="text-sm text-[#5C5C5A]">Nike</span>
-                <span className="text-sm text-[#5C5C5A]">Adidas</span>
+                </div>
               </div>
             </div>
           </Section>

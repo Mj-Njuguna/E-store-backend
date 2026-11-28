@@ -1,6 +1,16 @@
 import * as z from "zod";
 import type { Store } from "@prisma/client";
 
+import {
+  IMAGE_STYLES,
+  LOGO_FOOTERS,
+  LOGO_SIZES,
+  LOGO_STYLES,
+  initialsOf,
+  isLogoStyle,
+  logoImageUrl,
+} from "@/lib/logo";
+
 /** Home page sections the storefront knows how to render. */
 export const HOME_SECTIONS = ["size", "brands", "pay"] as const;
 export type HomeSection = (typeof HOME_SECTIONS)[number];
@@ -52,6 +62,18 @@ export const storeSettingsSchema = z.object({
   displayName: z.string().trim().max(60).optional(),
   logoUrl: httpsUrlOrEmpty.optional(),
   faviconUrl: httpsUrlOrEmpty.optional(),
+  logoStyle: z.enum(LOGO_STYLES).optional(),
+  logoMonogram: z
+    .string()
+    .trim()
+    .max(3, "Use up to 3 letters")
+    .regex(/^[\p{L}\p{N}&]*$/u, "Letters and numbers only")
+    .optional(),
+  logoSize: z.enum(LOGO_SIZES).optional(),
+  logoTrim: z.boolean().optional(),
+  logoKnockout: z.boolean().optional(),
+  logoFooter: z.enum(LOGO_FOOTERS).optional(),
+  logoDarkUrl: httpsUrlOrEmpty.optional(),
   heroTitle: z.string().trim().max(80).optional(),
   heroText: z.string().trim().max(240).optional(),
   homeSections: z.array(z.enum(HOME_SECTIONS)).max(HOME_SECTIONS.length).optional(),
@@ -69,10 +91,50 @@ export const storeSettingsSchema = z.object({
 
 export type StoreSettingsInput = z.infer<typeof storeSettingsSchema>;
 
+/** Settings that need an uploaded image can't be saved without one. */
+export const storeSettingsFormSchema = storeSettingsSchema.required().superRefine((v, ctx) => {
+  if (IMAGE_STYLES.includes(v.logoStyle) && !v.logoUrl) {
+    ctx.addIssue({ code: "custom", path: ["logoUrl"], message: "Upload a logo for this style, or pick a style drawn from your name" });
+  }
+  if (v.logoFooter === "custom" && !v.logoDarkUrl) {
+    ctx.addIssue({ code: "custom", path: ["logoDarkUrl"], message: "Upload the light version, or choose another footer option" });
+  }
+});
+
+type LogoFields = Pick<
+  Store,
+  "name" | "displayName" | "logoUrl" | "faviconUrl" | "logoStyle" | "logoMonogram" | "logoSize" | "logoTrim" | "logoKnockout" | "logoFooter" | "logoDarkUrl"
+>;
+
+/**
+ * The logo as the shop renders it: style, letters and ready-to-use image URLs.
+ * Falls back to the box label when an image style has no image.
+ */
+export const toLogo = (store: LogoFields) => {
+  const name = store.displayName || store.name;
+  const wanted = isLogoStyle(store.logoStyle) ? store.logoStyle : "box";
+  const style = IMAGE_STYLES.includes(wanted) && !store.logoUrl ? "box" : wanted;
+  const opts = { trim: store.logoTrim, knockout: store.logoKnockout };
+  const imageUrl = store.logoUrl ? logoImageUrl(store.logoUrl, opts) : "";
+  const footer = store.logoFooter === "custom" && !store.logoDarkUrl ? "same" : store.logoFooter;
+  return {
+    style,
+    size: (LOGO_SIZES as readonly string[]).includes(store.logoSize) ? store.logoSize : "md",
+    monogram: store.logoMonogram || initialsOf(name),
+    imageUrl,
+    footer,
+    darkImageUrl: footer === "custom" ? logoImageUrl(store.logoDarkUrl, opts) : "",
+    /** Square tab icon from the upload, used when no favicon was uploaded. */
+    iconUrl: store.logoUrl && IMAGE_STYLES.includes(style) ? logoImageUrl(store.logoUrl, { ...opts, height: 128, square: true }) : "",
+  };
+};
+
 /** Public storefront config: only what the shop needs, never userId or internals. */
 export const toStorefront = (store: Store) => ({
   name: store.displayName || store.name,
-  logoUrl: store.logoUrl,
+  logo: toLogo(store),
+  // Kept for storefronts built before `logo` existed.
+  logoUrl: store.logoUrl ? toLogo(store).imageUrl : "",
   faviconUrl: store.faviconUrl,
   hero: { title: store.heroTitle, text: store.heroText },
   sections: parseSections(store.homeSections),
