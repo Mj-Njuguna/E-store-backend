@@ -88,6 +88,7 @@ export const storeSettingsSchema = z.object({
     .refine((n) => (PAGE_SIZES as readonly number[]).includes(n), "Choose 8, 12, 16 or 24")
     .optional(),
   showSoldOut: z.boolean().optional(),
+  maxPerOrder: z.number().int().min(1, "Allow at least 1").max(10, "Up to 10").optional(),
   announcementEnabled: z.boolean().optional(),
   announcementText: z.string().trim().max(120, "Keep the announcement under 120 characters").optional(),
   announcementLink: httpsUrlOrEmpty.optional(),
@@ -146,6 +147,8 @@ export const toStorefront = (store: Store) => ({
     defaultSort: isSort(store.defaultSort) ? store.defaultSort : "featured",
     pageSize: (PAGE_SIZES as readonly number[]).includes(store.pageSize) ? store.pageSize : 12,
     showSoldOut: store.showSoldOut,
+    /** Most pairs of one size a buyer can take in one order. */
+    maxPerOrder: store.maxPerOrder,
   },
   announcement: {
     enabled: store.announcementEnabled && store.announcementText.trim() !== "",

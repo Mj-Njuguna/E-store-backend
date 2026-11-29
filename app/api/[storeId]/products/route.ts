@@ -4,6 +4,8 @@ import { auth } from '@clerk/nextjs';
 import prismadb from '@/lib/prismadb';
 import { corsHeaders } from "@/lib/api-response";
 import { isGender, isShopGender, matchesGender } from "@/lib/gender";
+import { variantInclude, withInventory } from "@/lib/inventory";
+import { parseVariants, sizesBelongToStore } from "@/lib/product-input";
 
 export async function POST(
   req: Request,
@@ -40,8 +42,10 @@ export async function POST(
       return new NextResponse("Color id is required", { status: 400 });
     }
 
-    if (!sizeId) {
-      return new NextResponse("Size id is required", { status: 400 });
+    // The size table; older admin builds send a single sizeId (one pair).
+    const variantsInput = parseVariants(body.variants ?? (sizeId ? [{ sizeId, stock: 1 }] : undefined));
+    if (!variantsInput.ok) {
+      return new NextResponse(variantsInput.message, { status: 400 });
     }
 
     if (gender !== undefined && !isGender(gender)) {
@@ -63,6 +67,11 @@ export async function POST(
       return new NextResponse("Unauthorized", { status: 405 });
     }
 
+    if (!(await sizesBelongToStore(params.storeId, variantsInput.variants))) {
+      return new NextResponse("A size in the table isn't one of this store's sizes", { status: 400 });
+    }
+
+    const { variants } = variantsInput;
     const product = await prismadb.product.create({
       data: {
         name,
@@ -71,9 +80,14 @@ export async function POST(
         isArchived,
         categoryId,
         colorId,
-        sizeId,
+        sizeId: variants[0].sizeId,
         gender,
         storeId: params.storeId,
+        variants: {
+          createMany: {
+            data: variants.map((v) => ({ sizeId: v.sizeId, stock: v.stock, price: v.price })),
+          },
+        },
         images: {
           createMany: {
             data: [
@@ -113,7 +127,6 @@ export async function GET(
         storeId: params.storeId,
         categoryId,
         colorId,
-        sizeId,
         isFeatured: isFeatured ? true : undefined,
         isArchived: false,
       },
@@ -122,13 +135,19 @@ export async function GET(
         category: true,
         color: true,
         size: true,
+        ...variantInclude,
       },
       orderBy: {
         createdAt: 'desc',
       }
     });
   
-    const shown = gender ? products.filter((p) => matchesGender(p.gender, gender)) : products;
+    // sizeId (legacy filter): products with that size in stock.
+    const withStock = await withInventory(products);
+    const bySize = sizeId
+      ? withStock.filter((p) => p.variants.some((v) => v.sizeId === sizeId && v.available > 0))
+      : withStock;
+    const shown = gender ? bySize.filter((p) => matchesGender(p.gender, gender)) : bySize;
 
     return NextResponse.json(shown, { headers: corsHeaders });
   } catch (error) {

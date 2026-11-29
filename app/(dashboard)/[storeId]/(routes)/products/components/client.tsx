@@ -13,19 +13,30 @@ import { PriceFilter } from "@/components/filters/price-filter";
 import type { ActiveChip } from "@/components/filters/active-filter-chips";
 import { formatKes } from "@/lib/utils";
 
-import { ProductColumn, columns } from "./columns";
+import { LOW_STOCK, ProductColumn, columns } from "./columns";
 
 interface ProductsClientProps {
   data: ProductColumn[];
 };
 
-type Status = "for-sale" | "archived" | "featured";
-const STATUS_LABELS: Record<Status, string> = { "for-sale": "For sale", archived: "Archived", featured: "Featured" };
+type Status = "for-sale" | "low-stock" | "sold-out" | "hidden" | "featured";
+const STATUS_LABELS: Record<Status, string> = {
+  "for-sale": "For sale",
+  "low-stock": "Low stock",
+  "sold-out": "Sold out",
+  hidden: "Hidden",
+  featured: "Featured",
+};
 const statusMatch: Record<Status, (p: ProductColumn) => boolean> = {
-  "for-sale": (p) => !p.isArchived,
-  archived: (p) => p.isArchived,
+  "for-sale": (p) => !p.isArchived && p.totalStock > 0,
+  "low-stock": (p) => !p.isArchived && p.totalStock > 0 && p.totalStock <= LOW_STOCK,
+  "sold-out": (p) => !p.isArchived && p.totalStock === 0,
+  hidden: (p) => p.isArchived,
   featured: (p) => p.isFeatured,
 };
+
+/** Sizes a product has in stock (the size filter finds products you can still sell in that size). */
+const inStock = (p: ProductColumn) => p.sizes.filter((s) => s.stock > 0).map((s) => s.value);
 
 type Dim = "brand" | "size" | "color" | "status" | "price";
 
@@ -48,7 +59,7 @@ export const ProductsClient: React.FC<ProductsClientProps> = ({
     const q = search.trim().toLowerCase();
     const tests: Record<Dim, (p: ProductColumn) => boolean> = {
       brand: (p) => brands.length === 0 || brands.includes(p.categoryId),
-      size: (p) => sizes.length === 0 || sizes.includes(p.sizeValue),
+      size: (p) => sizes.length === 0 || inStock(p).some((v) => sizes.includes(v)),
       color: (p) => colors.length === 0 || colors.includes(p.colorId),
       status: (p) => statuses.length === 0 || statuses.some((s) => statusMatch[s](p)),
       price: (p) =>
@@ -73,14 +84,15 @@ export const ProductsClient: React.FC<ProductsClientProps> = ({
       Array.from(new Map(data.map((p) => [key(p), p])).values());
 
     const brandCounts = count("brand", (p) => p.categoryId);
-    const sizeCounts = count("size", (p) => p.sizeValue);
+    const sizeCounts = new Map<string, number>();
+    for (const p of data) if (matches(p, "size")) for (const v of inStock(p)) sizeCounts.set(v, (sizeCounts.get(v) ?? 0) + 1);
     const colorCounts = count("color", (p) => p.colorId);
 
     const brand: FilterOption[] = unique((p) => p.categoryId)
       .map((p) => ({ value: p.categoryId, label: p.category, count: brandCounts.get(p.categoryId) ?? 0 }))
       .sort((a, b) => a.label.localeCompare(b.label));
-    const size: FilterOption[] = unique((p) => p.sizeValue)
-      .map((p) => ({ value: p.sizeValue, label: `EU ${p.sizeValue}`, count: sizeCounts.get(p.sizeValue) ?? 0 }))
+    const size: FilterOption[] = Array.from(new Set(data.flatMap((p) => p.sizes.map((s) => s.value))))
+      .map((value) => ({ value, label: `EU ${value}`, count: sizeCounts.get(value) ?? 0 }))
       .sort((a, b) => parseFloat(a.value) - parseFloat(b.value));
     const color: FilterOption[] = unique((p) => p.colorId)
       .map((p) => ({
@@ -130,7 +142,7 @@ export const ProductsClient: React.FC<ProductsClientProps> = ({
   return (
     <>
       <div className="flex items-center justify-between gap-4">
-        <Heading title="Products" description="Every pair in your store. Archived pairs are hidden from shoppers." />
+        <Heading title="Products" description="Every product in your store, with stock per size. Hidden products aren't shown to shoppers." />
         <Button onClick={() => router.push(`/${params.storeId}/products/new`)}>
           <Plus className="mr-2 h-4 w-4" /> Add product
         </Button>

@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { toast } from "react-hot-toast"
 import { Trash } from "lucide-react"
-import { Category, Color, Image, Product, Size } from "@prisma/client"
+import { Category, Color, Image, Product, Size, Variant } from "@prisma/client"
 import { useParams, useRouter } from "next/navigation"
 
 import { Input } from "@/components/ui/input"
@@ -28,6 +28,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import ImageUpload from "@/components/ui/image-upload"
 import { Checkbox } from "@/components/ui/checkbox"
 import { GENDERS, GENDER_LABELS, isGender } from "@/lib/gender"
+import { SizeStockTable } from "./size-stock-table"
 
 const formSchema = z.object({
   name: z.string().min(1),
@@ -35,7 +36,22 @@ const formSchema = z.object({
   price: z.coerce.number().min(1),
   categoryId: z.string().min(1),
   colorId: z.string().min(1),
-  sizeId: z.string().min(1),
+  variants: z
+    .array(
+      z.object({
+        sizeId: z.string().min(1, "Choose a size"),
+        stock: z.number({ invalid_type_error: "Enter a number" }).int("Use a whole number").min(0, "Can't be negative"),
+        price: z.string().refine((v) => v.trim() === "" || Number(v) > 0, "Leave empty or enter a price above 0"),
+      })
+    )
+    .min(1, "Add at least one size")
+    .superRefine((rows, ctx) => {
+      const seen = new Set<string>();
+      rows.forEach((row, i) => {
+        if (row.sizeId && seen.has(row.sizeId)) ctx.addIssue({ code: "custom", path: [i, "sizeId"], message: "Already in the table" });
+        seen.add(row.sizeId);
+      });
+    }),
   gender: z.enum(GENDERS),
   isFeatured: z.boolean().default(false).optional(),
   isArchived: z.boolean().default(false).optional()
@@ -46,6 +62,7 @@ type ProductFormValues = z.infer<typeof formSchema>
 interface ProductFormProps {
   initialData: Product & {
     images: Image[]
+    variants: Variant[]
   } | null;
   categories: Category[];
   colors: Color[];
@@ -72,6 +89,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
   const defaultValues = initialData ? {
     ...initialData,
     price: parseFloat(String(initialData?.price)),
+    variants: initialData.variants.length
+      ? initialData.variants.map((v) => ({ sizeId: v.sizeId, stock: v.stock, price: v.price === null ? "" : String(v.price) }))
+      : [{ sizeId: initialData.sizeId ?? "", stock: 1, price: "" }],
     gender: isGender(initialData.gender) ? initialData.gender : 'unisex' as const,
   } : {
     name: '',
@@ -79,7 +99,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
     price: 0,
     categoryId: '',
     colorId: '',
-    sizeId: '',
+    variants: [{ sizeId: '', stock: 1, price: '' }],
     gender: 'unisex' as const,
     isFeatured: false,
     isArchived: false,
@@ -90,7 +110,12 @@ export const ProductForm: React.FC<ProductFormProps> = ({
     defaultValues
   });
 
-  const onSubmit = async (data: ProductFormValues) => {
+  const onSubmit = async (values: ProductFormValues) => {
+    // An empty own price means "use the product price".
+    const data = {
+      ...values,
+      variants: values.variants.map((v) => ({ sizeId: v.sizeId, stock: v.stock, price: v.price.trim() === "" ? null : Number(v.price) })),
+    };
     try {
       setLoading(true);
       if (initialData) {
@@ -102,7 +127,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       router.push(`/${params.storeId}/products`);
       toast.success(toastMessage);
     } catch (error: any) {
-      toast.error('Something went wrong.');
+      const message = typeof error?.response?.data === "string" && error.response.data.length < 160 ? error.response.data : "";
+      toast.error(message || 'Something went wrong.');
     } finally {
       setLoading(false);
     }
@@ -184,10 +210,11 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               name="price"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Price</FormLabel>
+                  <FormLabel>Price (KSh)</FormLabel>
                   <FormControl>
-                    <Input type="number" disabled={loading} placeholder="9.99" {...field} />
+                    <Input type="number" disabled={loading} placeholder="4500" {...field} />
                   </FormControl>
+                  <FormDescription>Used for every size unless a size has its own price.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -233,28 +260,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     </SelectContent>
                   </Select>
                   <FormDescription>Sets where the pair is listed on the storefront: under Male, Female or Kids. Unisex pairs show under Male and Female.</FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="sizeId"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Size</FormLabel>
-                  <Select disabled={loading} onValueChange={field.onChange} value={field.value} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue defaultValue={field.value} placeholder="Select a size" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {sizes.map((size) => (
-                        <SelectItem key={size.id} value={size.id}>{size.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
                   <FormMessage />
                 </FormItem>
               )}
@@ -318,16 +323,23 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   </FormControl>
                   <div className="space-y-1 leading-none">
                     <FormLabel>
-                      Archived
+                      Hidden
                     </FormLabel>
                     <FormDescription>
-                      This product will not appear anywhere in the store.
+                      Takes the product out of the shop. Not needed when it sells out: sizes at 0 show as sold out by themselves.
                     </FormDescription>
                   </div>
                 </FormItem>
               )}
             />
           </div>
+          <SizeStockTable
+            control={form.control as any}
+            register={form.register as any}
+            errors={form.formState.errors as any}
+            sizes={sizes}
+            disabled={loading}
+          />
           <Button disabled={loading} className="ml-auto" type="submit">
             {action}
           </Button>

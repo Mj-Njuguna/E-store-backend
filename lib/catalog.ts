@@ -1,4 +1,5 @@
 import prismadb from "@/lib/prismadb";
+import { variantInclude, withInventory, type PublicProductOf } from "@/lib/inventory";
 import type { CatalogSort } from "@/lib/storefront-settings";
 import { GENDER_LABELS, SHOP_GENDERS, matchesGender, type ShopGender } from "@/lib/gender";
 
@@ -13,38 +14,25 @@ const productInclude = {
   category: true,
   color: true,
   size: true,
+  ...variantInclude,
 } as const;
 
-type LoadedProduct = Awaited<ReturnType<typeof loadProducts>>[number];
-export type CatalogItem = Omit<LoadedProduct, "orderItems"> & { isSold: boolean };
-
 /**
- * Products that can appear in the shop: everything for sale, plus archived
- * products that were sold (an order containing them was paid). Products an
- * admin archived without any paid order are never returned.
+ * Products that can appear in the shop: everything not archived. Archiving
+ * hides a product; selling out doesn't (it shows as sold when the store
+ * shows sold-out pairs).
  */
-const loadProducts = (storeId: string) =>
+const loadRaw = (storeId: string) =>
   prismadb.product.findMany({
-    where: {
-      storeId,
-      OR: [
-        { isArchived: false },
-        {
-          isArchived: true,
-          orderItems: {
-            some: { order: { OR: [{ isPaid: true }, { paymentStatus: "completed" }] } },
-          },
-        },
-      ],
-    },
+    where: { storeId, isArchived: false },
     include: productInclude,
     orderBy: { createdAt: "desc" },
   });
 
-const toItem = (product: LoadedProduct): CatalogItem => ({
-  ...product,
-  isSold: product.isArchived,
-});
+/** A product with its sizes and what's available; sold out when no size is. */
+export type CatalogItem = PublicProductOf<Awaited<ReturnType<typeof loadRaw>>[number]>;
+
+const loadProducts = async (storeId: string): Promise<CatalogItem[]> => withInventory(await loadRaw(storeId));
 
 const keywordsOf = (q: string) => q.toLowerCase().trim().split(/\s+/).filter(Boolean);
 
@@ -84,9 +72,9 @@ const sortItems = (items: CatalogItem[], sort: CatalogSort, q: string) => {
 
     switch (sort) {
       case "price-asc":
-        return Number(a.price) - Number(b.price);
+        return a.priceMin - b.priceMin;
       case "price-desc":
-        return Number(b.price) - Number(a.price);
+        return b.priceMin - a.priceMin;
       case "newest":
         return b.createdAt.getTime() - a.createdAt.getTime();
       case "featured":
@@ -107,7 +95,7 @@ export type CatalogQuery = {
   genders: ShopGender[];
   /** Category ids (OR). Empty = all. */
   categories: string[];
-  /** EU size values (OR). Empty = all. */
+  /** EU size values (OR): products with any of these sizes in stock. Empty = all. */
   sizes: string[];
   /** Colour ids (OR). Empty = all. */
   colors: string[];
@@ -132,18 +120,19 @@ type Dimension = "gender" | "category" | "size" | "color" | "price";
  */
 export const queryCatalog = async (storeId: string, query: CatalogQuery) => {
   const q = query.q?.trim() ?? "";
-  const all = (await loadProducts(storeId)).map(toItem);
+  const all = await loadProducts(storeId);
 
   // Items in scope at all: search match (+ sold setting). Facet values come from here.
   const scope = all.filter(
     (item) => (query.includeSold || !item.isSold) && (!q || searchRank(item, q) > 0)
   );
 
-  const price = (item: CatalogItem) => Number(item.price);
+  // A product's price for filtering: its cheapest size in stock.
+  const price = (item: CatalogItem) => item.priceMin;
   const passes: Record<Dimension, (item: CatalogItem) => boolean> = {
     gender: (item) => query.genders.length === 0 || query.genders.some((g) => matchesGender(item.gender, g)),
     category: (item) => query.categories.length === 0 || query.categories.includes(item.categoryId),
-    size: (item) => query.sizes.length === 0 || query.sizes.includes(item.size?.value ?? ""),
+    size: (item) => query.sizes.length === 0 || item.sizes.some((v) => query.sizes.includes(v)),
     color: (item) => query.colors.length === 0 || query.colors.includes(item.colorId),
     price: (item) =>
       (query.minPrice === undefined || price(item) >= query.minPrice) &&
@@ -168,10 +157,12 @@ export const queryCatalog = async (storeId: string, query: CatalogQuery) => {
     return counts;
   };
 
-  const sizeValues = Array.from(
-    new Set(scope.map((i) => i.size?.value).filter(Boolean) as string[])
-  ).sort((a, b) => parseFloat(a) - parseFloat(b));
-  const sizeCountMap = countBy(matchingExcept("size"), (i) => i.size?.value);
+  // Sizes in stock anywhere in scope; each count is how many products have that size in stock.
+  const sizeValues = Array.from(new Set(scope.flatMap((i) => i.sizes))).sort((a, b) => parseFloat(a) - parseFloat(b));
+  const sizeCountMap = new Map<string, number>();
+  for (const item of matchingExcept("size")) {
+    for (const value of item.sizes) sizeCountMap.set(value, (sizeCountMap.get(value) ?? 0) + 1);
+  }
   const sizeCounts = sizeValues.map((value) => ({ value, count: sizeCountMap.get(value) ?? 0 }));
 
   const colorMeta = new Map<string, { id: string; name: string; value: string }>();
@@ -219,7 +210,7 @@ export const queryCatalog = async (storeId: string, query: CatalogQuery) => {
 /** Ranked suggestions for the search box: available pairs only. */
 export const searchProducts = async (storeId: string, q: string, limit: number) => {
   if (!q.trim()) return [];
-  const all = (await loadProducts(storeId)).map(toItem).filter((item) => !item.isSold);
+  const all = (await loadProducts(storeId)).filter((item) => !item.isSold);
   return sortItems(
     all.filter((item) => searchRank(item, q) > 0),
     "featured",

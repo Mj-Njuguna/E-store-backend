@@ -2,9 +2,15 @@ import { initiateStkPush, getCallbackUrl, MpesaAuthError } from "@/lib/mpesa";
 import prismadb from "@/lib/prismadb";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
 import { verifyShopper } from "@/lib/shopper-auth";
+import { effectivePrice, heldByVariant } from "@/lib/inventory";
+import { Prisma } from "@prisma/client";
 
-// Every listing is one physical pair, so an order can hold at most one of each.
-const MAX_QUANTITY_PER_ITEM = 1;
+/** A checkout the shopper can fix (sold out, over the limit, price changed). */
+class CheckoutError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
 
 export async function OPTIONS() {
   return corsPreflight();
@@ -13,7 +19,8 @@ export async function OPTIONS() {
 /**
  * Start an M-Pesa STK push for the storefront cart and create a pending order.
  * Headers: Authorization: Bearer <shopper's Clerk session token>
- * Body: { phone: "2547XXXXXXXX", amount?: number, items: [{ id, quantity }] }
+ * Body: { phone: "2547XXXXXXXX", amount?: number, items: [{ variantId, quantity }] }
+ * (older storefronts send { id: productId } instead of variantId: the product's size is used)
  * The order belongs to the user in the verified token. Stores without a trusted
  * shopper issuer yet fall back to the body's `userId` (older storefronts).
  * The charged amount is always computed here from database prices. If the client
@@ -40,7 +47,7 @@ export async function POST(
   // Who is paying: from the verified sign-in token, never from the body alone.
   const store = await prismadb.store.findUnique({
     where: { id: params.storeId },
-    select: { shopperAuthIssuer: true },
+    select: { shopperAuthIssuer: true, maxPerOrder: true },
   });
   if (!store) {
     return jsonError("Store not found", 404);
@@ -67,85 +74,121 @@ export async function POST(
     return jsonError("Phone must be in the format 2547XXXXXXXX", 400);
   }
 
-  // Merge duplicate lines and validate quantities.
-  const quantities = new Map<string, number>();
+  // Lines as sent: { variantId, quantity } (one size of a product), or the
+  // older { id: productId } from storefronts that predate sizes with stock.
+  type Line = { variantId?: string; productId?: string; quantity: number };
+  const lines: Line[] = [];
   for (const item of items) {
-    const id = typeof item?.id === "string" ? item.id : "";
     const quantity = item?.quantity === undefined ? 1 : Number(item.quantity);
-    if (!id || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY_PER_ITEM) {
-      return jsonError("Each pair is one of a kind: you can buy one of each listing", 400);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
+      return jsonError("Choose how many pairs you want, from 1 up.", 400);
     }
-    const total = (quantities.get(id) ?? 0) + quantity;
-    if (total > MAX_QUANTITY_PER_ITEM) {
-      return jsonError("Each pair is one of a kind: you can buy one of each listing", 400);
+    const variantId = typeof item?.variantId === "string" ? item.variantId : undefined;
+    const productId = typeof item?.id === "string" ? item.id : undefined;
+    if (!variantId && !productId) {
+      return jsonError("Each item needs a size.", 400);
     }
-    quantities.set(id, total);
+    lines.push({ variantId, productId, quantity });
   }
 
-  // Each step reports which stage failed so live errors can be diagnosed.
-  let products: { id: string; name: string; price: unknown }[];
-  try {
-    products = await prismadb.product.findMany({
-      where: {
-        id: { in: Array.from(quantities.keys()) },
-        storeId: params.storeId,
-        isArchived: false,
-      },
-      select: { id: true, name: true, price: true },
-    });
-  } catch (error) {
-    console.error("[MPESA_STKPUSH] load products", error);
-    return jsonError("Could not load your cart items. Please try again.", 500, "db_read");
-  }
-
-  if (products.length !== quantities.size) {
-    return jsonError(
-      "Some items in your cart are no longer available. Please remove them and try again.",
-      409
-    );
-  }
-
-  // Sum in cents to avoid floating-point drift, then round up: M-Pesa only accepts whole KES.
-  const totalCents = products.reduce(
-    (sum, product) =>
-      sum + Math.round(Number(product.price) * 100) * (quantities.get(product.id) ?? 0),
-    0
-  );
-  const amount = Math.ceil(totalCents / 100);
-
-  if (amount < 1) {
-    return jsonError("Order total must be at least KES 1", 400);
-  }
-
-  if (clientAmount !== undefined && Number(clientAmount) !== amount) {
-    return jsonError(
-      `Prices have changed. Your new total is KES ${amount}. Please review your cart and try again.`,
-      409
-    );
-  }
-
-  // Save the order BEFORE prompting the customer, so a payment can never
-  // happen without an order on record.
+  // Check sizes, stock, open holds and the store's per-order limit, and save
+  // the order, in one serializable transaction: two buyers can't both take
+  // the last pair. The order is saved BEFORE prompting the customer, so a
+  // payment can never happen without an order on record.
   let orderId: string;
+  let amount: number;
   try {
-    const order = await prismadb.order.create({
-      data: {
-        storeId: params.storeId,
-        isPaid: false,
-        paymentStatus: "pending",
-        amount,
-        phone,
-        userId,
-        orderItems: {
-          create: products.map((product) => ({
-            product: { connect: { id: product.id } },
-            quantity: quantities.get(product.id) ?? 1,
-          })),
-        },
+    ({ orderId, amount } = await prismadb.$transaction(
+      async (tx) => {
+        const variants = await tx.variant.findMany({
+          where: {
+            OR: [
+              { id: { in: lines.flatMap((l) => (l.variantId ? [l.variantId] : [])) } },
+              { productId: { in: lines.flatMap((l) => (!l.variantId && l.productId ? [l.productId] : [])) } },
+            ],
+            product: { storeId: params.storeId, isArchived: false },
+          },
+          include: { product: { select: { id: true, name: true, price: true, sizeId: true } }, size: true },
+        });
+
+        // Resolve each line to one size, then merge repeated sizes.
+        const quantities = new Map<string, number>();
+        for (const line of lines) {
+          let variant = line.variantId ? variants.find((v) => v.id === line.variantId) : undefined;
+          if (!line.variantId && line.productId) {
+            const ofProduct = variants.filter((v) => v.productId === line.productId);
+            variant = ofProduct.find((v) => v.sizeId === v.product.sizeId) ?? (ofProduct.length === 1 ? ofProduct[0] : undefined);
+          }
+          if (!variant) throw new CheckoutError("A pair in your bag is no longer available. Remove it and try again.", 409);
+          quantities.set(variant.id, (quantities.get(variant.id) ?? 0) + line.quantity);
+        }
+
+        const held = await heldByVariant(Array.from(quantities.keys()), tx);
+        let totalCents = 0;
+        const orderLines: { productId: string; variantId: string; quantity: number; price: Prisma.Decimal; sizeLabel: string }[] = [];
+        for (const [variantId, quantity] of Array.from(quantities.entries())) {
+          const variant = variants.find((v) => v.id === variantId)!;
+          const label = `${variant.product.name}, ${variant.size ? `EU ${variant.size.value}` : "this size"}`;
+          if (quantity > store.maxPerOrder) {
+            throw new CheckoutError(
+              `You can buy up to ${store.maxPerOrder} ${store.maxPerOrder === 1 ? "pair" : "pairs"} of each size per order (${label}).`,
+              400
+            );
+          }
+          const available = variant.stock - (held.get(variantId) ?? 0);
+          if (available < quantity) {
+            throw new CheckoutError(
+              available <= 0
+                ? `${label} has just sold out. Remove it from your bag and try again.`
+                : `Only ${available} left of ${label}. Change the quantity and try again.`,
+              409
+            );
+          }
+          const price = effectivePrice(variant, variant.product);
+          // Sum in cents to avoid floating-point drift.
+          totalCents += Math.round(Number(price) * 100) * quantity;
+          orderLines.push({ productId: variant.productId, variantId, quantity, price, sizeLabel: variant.size ? `EU ${variant.size.value}` : "" });
+        }
+
+        // M-Pesa only accepts whole KES: round up.
+        const total = Math.ceil(totalCents / 100);
+        if (total < 1) throw new CheckoutError("Order total must be at least KES 1", 400);
+        if (clientAmount !== undefined && Number(clientAmount) !== total) {
+          throw new CheckoutError(
+            `Prices have changed. Your new total is KES ${total}. Please review your cart and try again.`,
+            409
+          );
+        }
+
+        const order = await tx.order.create({
+          data: {
+            storeId: params.storeId,
+            isPaid: false,
+            paymentStatus: "pending",
+            amount: total,
+            phone,
+            userId,
+            orderItems: {
+              create: orderLines.map((line) => ({
+                product: { connect: { id: line.productId } },
+                variant: { connect: { id: line.variantId } },
+                quantity: line.quantity,
+                price: line.price,
+                sizeLabel: line.sizeLabel,
+              })),
+            },
+          },
+        });
+        return { orderId: order.id, amount: total };
       },
-    });
-    orderId = order.id;
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 }
+    ));
   } catch (error) {
+    if (error instanceof CheckoutError) return jsonError(error.message, error.status);
+    // Serialization conflict: another checkout touched the same sizes at the same moment.
+    if ((error as { code?: string })?.code === "P2034") {
+      return jsonError("Someone else is checking out the same pair right now. Try again in a moment.", 409);
+    }
     console.error("[MPESA_STKPUSH] create order", error);
     return jsonError("Could not create your order. Please try again.", 500, "db_write");
   }

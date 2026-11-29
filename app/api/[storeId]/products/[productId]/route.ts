@@ -4,6 +4,8 @@ import { auth } from "@clerk/nextjs";
 import { isGender } from "@/lib/gender";
 import prismadb from "@/lib/prismadb";
 import { corsHeaders } from "@/lib/api-response";
+import { variantInclude, withInventory } from "@/lib/inventory";
+import { parseVariants, sizesBelongToStore, syncVariants } from "@/lib/product-input";
 
 export async function GET(
   req: Request,
@@ -23,10 +25,15 @@ export async function GET(
         category: true,
         size: true,
         color: true,
+        ...variantInclude,
       }
     });
-  
-    return NextResponse.json(product, { headers: corsHeaders });
+
+    if (!product) {
+      return NextResponse.json(null, { headers: corsHeaders });
+    }
+    const [shaped] = await withInventory([product]);
+    return NextResponse.json(shaped, { headers: corsHeaders });
   } catch (error) {
     console.log('[PRODUCT_GET]', error);
     return new NextResponse("Internal error", { status: 500 });
@@ -122,8 +129,10 @@ export async function PATCH(
       return new NextResponse("Color id is required", { status: 400 });
     }
 
-    if (!sizeId) {
-      return new NextResponse("Size id is required", { status: 400 });
+    // The size table; older admin builds send a single sizeId (one pair).
+    const variantsInput = parseVariants(body.variants ?? (sizeId ? [{ sizeId, stock: 1 }] : undefined));
+    if (!variantsInput.ok) {
+      return new NextResponse(variantsInput.message, { status: 400 });
     }
 
     if (gender !== undefined && !isGender(gender)) {
@@ -151,40 +160,31 @@ export async function PATCH(
       return new NextResponse("Product not found in this store", { status: 404 });
     }
 
-    await prismadb.product.update({
-      where: {
-        id: params.productId
-      },
-      data: {
-        name,
-        price,
-        categoryId,
-        colorId,
-        sizeId,
-        gender,
-        images: {
-          deleteMany: {},
-        },
-        isFeatured,
-        isArchived,
-      },
-    });
+    if (!(await sizesBelongToStore(params.storeId, variantsInput.variants))) {
+      return new NextResponse("A size in the table isn't one of this store's sizes", { status: 400 });
+    }
 
-    const product = await prismadb.product.update({
-      where: {
-        id: params.productId
-      },
-      data: {
-        images: {
-          createMany: {
-            data: [
-              ...images.map((image: { url: string }) => image),
-            ],
+    const product = await prismadb.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id: params.productId },
+        data: {
+          name,
+          price,
+          categoryId,
+          colorId,
+          gender,
+          isFeatured,
+          isArchived,
+          images: {
+            deleteMany: {},
+            createMany: { data: images.map((image: { url: string }) => ({ url: image.url })) },
           },
         },
-      },
-    })
-  
+      });
+      await syncVariants(tx, params.productId, variantsInput.variants);
+      return tx.product.findUnique({ where: { id: params.productId }, include: { variants: true } });
+    });
+
     return NextResponse.json(product);
   } catch (error) {
     console.log('[PRODUCT_PATCH]', error);
