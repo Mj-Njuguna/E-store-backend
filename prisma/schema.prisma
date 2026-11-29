@@ -17,6 +17,11 @@ model Store {
   customDomain        String?     @unique
   // pending (waiting for platform approval) | live | suspended
   status              String      @default("pending")
+  // Onboarding: what the vendor sells (for review), when they applied, and the platform's decision.
+  about               String      @default("")
+  appliedAt           DateTime?
+  reviewedAt          DateTime?
+  reviewNote          String      @default("")
   userId              String
   billboards          Billboard[] @relation("StoreToBillboard")
   categories          Category[]  @relation("StoreToCategory")
@@ -245,4 +250,10 @@ model Image {
   updatedAt DateTime @updatedAt
 
   @@index([productId])
+}
+
+/// People who run the platform: they approve, suspend and reinstate shops.
+model PlatformAdmin {
+  userId    String   @id
+  createdAt DateTime @default(now())
 }

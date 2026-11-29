@@ -5,6 +5,8 @@ import { AdminHeader } from "@/components/admin-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import prismadb from "@/lib/prismadb";
 import { toLogo } from "@/lib/storefront-settings";
+import { isPlatformAdmin } from "@/lib/platform";
+import Link from "next/link";
 
 /** Admin header for the store being edited (`storeId`). */
 const Navbar = async ({ storeId }: { storeId?: string }) => {
@@ -23,6 +25,8 @@ const Navbar = async ({ storeId }: { storeId?: string }) => {
     orderBy: { createdAt: "asc" },
   });
 
+  const platformAdmin = await isPlatformAdmin(userId);
+
   // Each store's own address; the env var covers stores that haven't set one yet.
   const current = stores.find((s) => s.id === storeId);
   const storeUrl = current?.storefrontUrl || process.env.NEXT_PUBLIC_STORE_URL || undefined;
@@ -33,6 +37,11 @@ const Navbar = async ({ storeId }: { storeId?: string }) => {
       storeUrl={storeUrl}
       actions={
         <>
+          {platformAdmin && (
+            <Link href="/platform" className="hidden text-sm font-medium text-muted-foreground hover:text-foreground md:inline">
+              Platform
+            </Link>
+          )}
           <ThemeToggle />
           <UserButton afterSignOutUrl="/" />
         </>

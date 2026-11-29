@@ -1,0 +1,36 @@
+import * as z from "zod";
+
+import prismadb from "@/lib/prismadb";
+import { isValidSlug } from "@/lib/shop-address";
+import { toKenyanMsisdn } from "@/lib/policies";
+
+/** Whether this signed-in user runs the platform (approves and suspends shops). */
+export const isPlatformAdmin = async (userId: string | null | undefined) =>
+  Boolean(userId && (await prismadb.platformAdmin.findUnique({ where: { userId } })));
+
+export type ShopStatus = "pending" | "live" | "suspended";
+
+/** The vendor's "Set up your shop" form. `submit` sends it for approval. */
+export const onboardingSchema = z.object({
+  displayName: z.string().trim().min(2, "Name your shop").max(60),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .refine(isValidSlug, "Use 3 to 40 lowercase letters, numbers and single hyphens"),
+  contactWhatsapp: z.string().trim().refine((v) => toKenyanMsisdn(v) !== null, "Use a Kenyan number like 0712 345 678"),
+  contactLocation: z.string().trim().min(2, "Where are you based?").max(80),
+  about: z.string().trim().min(20, "Tell us a little more (at least 20 characters)").max(600),
+  submit: z.boolean().default(false),
+});
+
+export type OnboardingInput = z.infer<typeof onboardingSchema>;
+
+/** What's still missing before a shop can be approved (shown to vendor and platform). */
+export const readiness = async (storeId: string) => {
+  const [products, categories] = await Promise.all([
+    prismadb.product.count({ where: { storeId, isArchived: false } }),
+    prismadb.category.count({ where: { storeId } }),
+  ]);
+  return { products, categories, ready: products > 0 && categories > 0 };
+};

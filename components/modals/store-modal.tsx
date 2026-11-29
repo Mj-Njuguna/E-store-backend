@@ -35,7 +35,8 @@ export const StoreModal = () => {
     try {
       setLoading(true);
       const response = await axios.post('/api/stores', values);
-      window.location.assign(`/${response.data.id}`);
+      // New shops start with setup, then go to the platform for approval.
+      window.location.assign(`/${response.data.id}/onboarding`);
     } catch (error) {
       toast.error('Something went wrong');
     } finally {
