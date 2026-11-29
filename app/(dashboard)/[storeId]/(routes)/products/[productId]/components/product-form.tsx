@@ -27,6 +27,7 @@ import { AlertModal } from "@/components/modals/alert-modal"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import ImageUpload from "@/components/ui/image-upload"
 import { Checkbox } from "@/components/ui/checkbox"
+import { GENDERS, GENDER_LABELS, isGender } from "@/lib/gender"
 
 const formSchema = z.object({
   name: z.string().min(1),
@@ -35,6 +36,7 @@ const formSchema = z.object({
   categoryId: z.string().min(1),
   colorId: z.string().min(1),
   sizeId: z.string().min(1),
+  gender: z.enum(GENDERS),
   isFeatured: z.boolean().default(false).optional(),
   isArchived: z.boolean().default(false).optional()
 });
@@ -70,6 +72,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
   const defaultValues = initialData ? {
     ...initialData,
     price: parseFloat(String(initialData?.price)),
+    gender: isGender(initialData.gender) ? initialData.gender : 'unisex' as const,
   } : {
     name: '',
     images: [],
@@ -77,6 +80,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
     categoryId: '',
     colorId: '',
     sizeId: '',
+    gender: 'unisex' as const,
     isFeatured: false,
     isArchived: false,
   }
@@ -206,6 +210,29 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                       ))}
                     </SelectContent>
                   </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="gender"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Who it&apos;s for</FormLabel>
+                  <Select disabled={loading} onValueChange={(value) => isGender(value) && field.onChange(value)} value={field.value} defaultValue={field.value}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue defaultValue={field.value} placeholder="Select who it's for" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {GENDERS.map((gender) => (
+                        <SelectItem key={gender} value={gender}>{GENDER_LABELS[gender]}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormDescription>Sets where the pair is listed on the storefront: under Male, Female or Kids. Unisex pairs show under Male and Female.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
