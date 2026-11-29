@@ -6,7 +6,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import prismadb from "@/lib/prismadb";
 import { toLogo } from "@/lib/storefront-settings";
 
-const Navbar = async () => {
+/** Admin header for the store being edited (`storeId`). */
+const Navbar = async ({ storeId }: { storeId?: string }) => {
   const { userId } = auth();
 
   if (!userId) {
@@ -16,16 +17,20 @@ const Navbar = async () => {
   const stores = await prismadb.store.findMany({
     where: { userId },
     select: {
-      id: true, name: true, displayName: true, logoUrl: true, faviconUrl: true, logoStyle: true, logoMonogram: true,
+      id: true, name: true, displayName: true, storefrontUrl: true, logoUrl: true, faviconUrl: true, logoStyle: true, logoMonogram: true,
       logoSize: true, logoTrim: true, logoKnockout: true, logoFooter: true, logoDarkUrl: true,
     },
     orderBy: { createdAt: "asc" },
   });
 
+  // Each store's own address; the env var covers stores that haven't set one yet.
+  const current = stores.find((s) => s.id === storeId);
+  const storeUrl = current?.storefrontUrl || process.env.NEXT_PUBLIC_STORE_URL || undefined;
+
   return (
     <AdminHeader
       stores={stores.map((s) => ({ id: s.id, name: s.displayName || s.name, logo: toLogo(s) }))}
-      storeUrl={process.env.NEXT_PUBLIC_STORE_URL || undefined}
+      storeUrl={storeUrl}
       actions={
         <>
           <ThemeToggle />

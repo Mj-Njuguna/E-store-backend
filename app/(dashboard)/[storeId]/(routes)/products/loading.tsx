@@ -1,13 +1,5 @@
-"use client";
+import { TableSkeleton } from "@/components/page-skeletons";
 
-import { Loader } from "@/components/ui/loader";
+const Loading = () => <TableSkeleton label="Loading products" columns={6} thumbs filters />;
 
-const Loading = () => {
-  return ( 
-    <div className="flex h-full w-full items-center justify-center">
-      <Loader />
-    </div>
-   );
-}
- 
 export default Loading;

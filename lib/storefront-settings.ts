@@ -56,10 +56,14 @@ const httpsUrlOrEmpty = z
   .max(500)
   .refine((v) => v === "" || /^https:\/\/\S+$/i.test(v), "Use a full https:// address, or leave it empty");
 
+/** The shop's public address: https only, no trailing slash. */
+const storefrontUrl = httpsUrlOrEmpty.transform((v) => v.replace(/\/+$/, ""));
+
 /** Validation for PATCH /api/stores/[storeId]. All fields optional except name. */
 export const storeSettingsSchema = z.object({
   name: z.string().trim().min(2, "Store name needs at least 2 characters").max(60),
   displayName: z.string().trim().max(60).optional(),
+  storefrontUrl: storefrontUrl.optional(),
   logoUrl: httpsUrlOrEmpty.optional(),
   faviconUrl: httpsUrlOrEmpty.optional(),
   logoStyle: z.enum(LOGO_STYLES).optional(),

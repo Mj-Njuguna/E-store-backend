@@ -1,6 +1,7 @@
 import { initiateStkPush, getCallbackUrl, MpesaAuthError } from "@/lib/mpesa";
 import prismadb from "@/lib/prismadb";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
+import { verifyShopper } from "@/lib/shopper-auth";
 
 // Every listing is one physical pair, so an order can hold at most one of each.
 const MAX_QUANTITY_PER_ITEM = 1;
@@ -11,7 +12,10 @@ export async function OPTIONS() {
 
 /**
  * Start an M-Pesa STK push for the storefront cart and create a pending order.
- * Body: { phone: "2547XXXXXXXX", amount?: number, userId: string, items: [{ id, quantity }] }
+ * Headers: Authorization: Bearer <shopper's Clerk session token>
+ * Body: { phone: "2547XXXXXXXX", amount?: number, items: [{ id, quantity }] }
+ * The order belongs to the user in the verified token. Stores without a trusted
+ * shopper issuer yet fall back to the body's `userId` (older storefronts).
  * The charged amount is always computed here from database prices. If the client
  * sends `amount` and it differs (prices changed / tampered), the request is rejected.
  * Returns: { checkoutRequestId, orderId, amount }
@@ -27,10 +31,36 @@ export async function POST(
     return jsonError("Invalid JSON body", 400);
   }
 
-  const { phone, amount: clientAmount, userId, items } = body ?? {};
+  const { phone, amount: clientAmount, userId: claimedUserId, items } = body ?? {};
 
-  if (!phone || !userId || !Array.isArray(items) || items.length === 0) {
-    return jsonError("phone, userId and items are required", 400);
+  if (!phone || !Array.isArray(items) || items.length === 0) {
+    return jsonError("phone and items are required", 400);
+  }
+
+  // Who is paying: from the verified sign-in token, never from the body alone.
+  const store = await prismadb.store.findUnique({
+    where: { id: params.storeId },
+    select: { shopperAuthIssuer: true },
+  });
+  if (!store) {
+    return jsonError("Store not found", 404);
+  }
+
+  let userId: string;
+  if (store.shopperAuthIssuer) {
+    const shopper = await verifyShopper(req, store.shopperAuthIssuer);
+    if (!shopper.ok) {
+      return jsonError(shopper.message, shopper.status, "auth");
+    }
+    if (claimedUserId && claimedUserId !== shopper.userId) {
+      return jsonError("Sign in again to pay.", 403, "auth");
+    }
+    userId = shopper.userId;
+  } else {
+    if (typeof claimedUserId !== "string" || !claimedUserId) {
+      return jsonError("Sign in to pay.", 401, "auth");
+    }
+    userId = claimedUserId;
   }
 
   if (!/^2547\d{8}$|^2541\d{8}$/.test(String(phone))) {

@@ -165,6 +165,7 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
     defaultValues: {
       name: initialData.name,
       displayName: initialData.displayName,
+      storefrontUrl: initialData.storefrontUrl,
       logoUrl: initialData.logoUrl,
       faviconUrl: initialData.faviconUrl,
       logoStyle: isLogoStyle(initialData.logoStyle) ? initialData.logoStyle : "box",
@@ -279,7 +280,7 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="w-full">
-          <Section title="Store" description="The name you see in this admin.">
+          <Section title="Store" description="The name you see in this admin, and where your shop lives online.">
             <FormField
               control={form.control}
               name="name"
@@ -289,6 +290,30 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                   <FormControl>
                     <Input disabled={loading} placeholder="Store name" {...field} />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="storefrontUrl"
+              render={({ field }) => (
+                <FormItem className="max-w-md">
+                  <FormLabel>Storefront address</FormLabel>
+                  <FormControl>
+                    <Input disabled={loading} type="url" inputMode="url" placeholder="https://yourshop.co.ke" {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    The web address shoppers use. It appears as &ldquo;View store&rdquo; at the top of this admin.
+                    {field.value && /^https:\/\//i.test(field.value) && (
+                      <>
+                        {" "}
+                        <a href={field.value} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-4">
+                          Open your shop
+                        </a>
+                      </>
+                    )}
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
