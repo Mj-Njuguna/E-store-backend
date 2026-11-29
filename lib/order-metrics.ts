@@ -7,6 +7,8 @@ type PriceLike = { toNumber(): number } | number | string;
 
 export type MetricOrderItem = {
   quantity: number;
+  /** Unit price charged at checkout (null on older orders: use the product price). */
+  price?: PriceLike | null;
   product: {
     id: string;
     name: string;
@@ -29,12 +31,12 @@ export type MetricOrder = {
 const toNumber = (value: PriceLike) =>
   typeof value === "object" ? value.toNumber() : Number(value);
 
-/** Sum of current product price x quantity for each line. */
+/** Unit price of a line: what was charged, else the current product price. */
+const unitPrice = (item: MetricOrderItem) => toNumber(item.price ?? item.product.price);
+
+/** Sum of unit price x quantity for each line. */
 export const itemsSubtotal = (order: Pick<MetricOrder, "orderItems">) =>
-  order.orderItems.reduce(
-    (sum, item) => sum + toNumber(item.product.price) * (item.quantity || 1),
-    0
-  );
+  order.orderItems.reduce((sum, item) => sum + unitPrice(item) * (item.quantity || 1), 0);
 
 /**
  * What the order is worth in KES. M-Pesa orders record the amount actually
@@ -91,7 +93,7 @@ export const allocateOrderValue = (order: MetricOrder) => {
   const value = orderValue(order);
   const subtotal = itemsSubtotal(order);
   return order.orderItems.map((item) => {
-    const line = toNumber(item.product.price) * (item.quantity || 1);
+    const line = unitPrice(item) * (item.quantity || 1);
     const share = subtotal > 0 ? line / subtotal : 1 / order.orderItems.length;
     return { item, revenue: value * share, units: item.quantity || 1 };
   });

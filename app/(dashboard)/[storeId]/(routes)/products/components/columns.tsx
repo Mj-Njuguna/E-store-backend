@@ -3,7 +3,10 @@
 import Image from "next/image"
 import { ColumnDef } from "@tanstack/react-table"
 
-import { formatKes } from "@/lib/utils"
+import { cn, formatKes } from "@/lib/utils"
+
+/** At or below this many pairs in total, a product is flagged as low stock. */
+export const LOW_STOCK = 3;
 
 import { CellAction } from "./cell-action"
 
@@ -17,9 +20,10 @@ export type ProductColumn = {
   category: string;
   /** Who it's for: Male, Female, Kids or Unisex. */
   gender: string;
-  sizeName: string;
-  /** EU size value. */
-  sizeValue: string;
+  /** Sizes with stock, EU order. */
+  sizes: { value: string; name: string; stock: number }[];
+  /** Pairs in stock across all sizes. */
+  totalStock: number;
   colorId: string;
   colorName: string;
   color: string;
@@ -47,14 +51,30 @@ export const columns: ColumnDef<ProductColumn>[] = [
     ),
   },
   {
-    accessorKey: "sizeValue",
-    header: "EU",
+    id: "sizes",
+    header: "EU sizes in stock",
     cell: ({ row }) => (
-      <div>
-        <span className="wide tabular text-base font-black">{row.original.sizeValue}</span>
-        <span className="block text-xs uppercase text-muted-foreground">{row.original.sizeName}</span>
-      </div>
+      <ul className="flex min-w-[9rem] max-w-[16rem] flex-wrap gap-1" aria-label="Sizes and stock">
+        {row.original.sizes.map((s) => (
+          <li
+            key={s.value}
+            title={`EU ${s.value} (${s.name}): ${s.stock} in stock`}
+            className={cn(
+              "tabular flex items-baseline gap-1 border px-1.5 py-0.5 text-xs",
+              s.stock > 0 ? "border-foreground/40" : "border-border text-muted-foreground line-through"
+            )}
+          >
+            <span className="font-bold">{s.value}</span>
+            <span className="text-muted-foreground">{s.stock}</span>
+          </li>
+        ))}
+      </ul>
     ),
+  },
+  {
+    accessorKey: "totalStock",
+    header: () => <span className="block text-right">Pairs</span>,
+    cell: ({ row }) => <span className="tabular block text-right font-medium">{row.original.totalStock}</span>,
   },
   {
     accessorKey: "colorName",
@@ -77,9 +97,14 @@ export const columns: ColumnDef<ProductColumn>[] = [
     cell: ({ row }) => (
       <span className="flex flex-wrap gap-1.5">
         {row.original.isArchived ? (
-          <span className="border border-border px-2 py-0.5 text-xs text-muted-foreground">Archived</span>
+          <span className="border border-border px-2 py-0.5 text-xs text-muted-foreground">Hidden</span>
+        ) : row.original.totalStock === 0 ? (
+          <span className="border border-foreground px-2 py-0.5 text-xs font-medium">Sold out</span>
         ) : (
-          <span className="border border-status-good-text/40 px-2 py-0.5 text-xs text-status-good-text dark:border-status-good dark:text-status-good">For sale</span>
+          <>
+            <span className="border border-status-good-text/40 px-2 py-0.5 text-xs text-status-good-text dark:border-status-good dark:text-status-good">For sale</span>
+            {row.original.totalStock <= LOW_STOCK && <span className="border border-brand px-2 py-0.5 text-xs">Low stock</span>}
+          </>
         )}
         {row.original.isFeatured && <span className="bg-brand px-2 py-0.5 text-xs font-medium text-brand-foreground">Featured</span>}
       </span>

@@ -17,9 +17,9 @@ const ProductsPage = async ({
     },
     include: {
       category: true,
-      size: true,
       color: true,
       images: { take: 1 },
+      variants: { include: { size: true } },
     },
     orderBy: {
       createdAt: 'desc'
@@ -36,8 +36,10 @@ const ProductsPage = async ({
     categoryId: item.categoryId,
     category: item.category.name,
     gender: isGender(item.gender) ? GENDER_SHORT[item.gender] : "Unisex",
-    sizeName: item.size.name,
-    sizeValue: item.size.value,
+    sizes: item.variants
+      .map((v) => ({ value: v.size.value, name: v.size.name, stock: v.stock }))
+      .sort((a, b) => parseFloat(a.value) - parseFloat(b.value)),
+    totalStock: item.variants.reduce((n, v) => n + v.stock, 0),
     colorId: item.colorId,
     colorName: item.color.name,
     color: item.color.value,

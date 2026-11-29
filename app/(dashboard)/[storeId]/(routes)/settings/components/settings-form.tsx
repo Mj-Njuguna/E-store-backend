@@ -185,6 +185,7 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
         : "featured",
       pageSize: initialData.pageSize,
       showSoldOut: initialData.showSoldOut,
+      maxPerOrder: initialData.maxPerOrder,
       announcementEnabled: initialData.announcementEnabled,
       announcementText: initialData.announcementText,
       announcementLink: initialData.announcementLink,
@@ -736,10 +737,39 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                   <div>
                     <FormLabel>Show sold pairs</FormLabel>
                     <FormDescription>
-                      Sold pairs stay listed, marked as sold, after the pairs for sale. Useful to show what you stock.
-                      Products you archive yourself stay hidden.
+                      Sold-out products stay listed, marked as sold, after the ones for sale. Useful to show what you stock.
+                      Products you hide yourself stay hidden.
                     </FormDescription>
                   </div>
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="maxPerOrder"
+              render={({ field }) => (
+                <FormItem className="max-w-xs">
+                  <FormLabel>Most pairs of one size per order</FormLabel>
+                  <Select
+                    disabled={loading}
+                    value={String(field.value)}
+                    onValueChange={(value) => field.onChange(Number(value))}
+                  >
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {[1, 2, 3, 4, 5, 10].map((n) => (
+                        <SelectItem key={n} value={String(n)}>
+                          {n} {n === 1 ? "pair" : "pairs"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormDescription>Stops one buyer clearing a size during a drop. Applies to each size in the bag.</FormDescription>
+                  <FormMessage />
                 </FormItem>
               )}
             />

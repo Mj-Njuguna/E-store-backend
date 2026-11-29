@@ -35,7 +35,10 @@ const OrdersPage = async ({
       id: order.id,
       createdAt: order.createdAt.toISOString(),
       products: order.orderItems
-        .map((item) => (item.quantity > 1 ? `${item.product.name} x${item.quantity}` : item.product.name))
+        .map((item) => {
+          const name = item.sizeLabel ? `${item.product.name} (${item.sizeLabel})` : item.product.name;
+          return item.quantity > 1 ? `${name} x${item.quantity}` : name;
+        })
         .join(", "),
       units: order.orderItems.reduce((sum, item) => sum + (item.quantity || 1), 0),
       amount: orderValue(order),
