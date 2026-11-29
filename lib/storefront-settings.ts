@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { publishedPolicies, toPublicContact } from "@/lib/policies";
 import type { Store } from "@prisma/client";
 
 import {
@@ -150,6 +151,9 @@ export const toStorefront = (store: Store) => ({
     /** Most pairs of one size a buyer can take in one order. */
     maxPerOrder: store.maxPerOrder,
   },
+  contact: toPublicContact(store),
+  /** Help pages with text, in menu order. */
+  policies: publishedPolicies(store),
   announcement: {
     enabled: store.announcementEnabled && store.announcementText.trim() !== "",
     text: store.announcementText,

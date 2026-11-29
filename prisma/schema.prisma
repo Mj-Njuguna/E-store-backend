@@ -38,6 +38,20 @@ model Store {
   pageSize            Int         @default(12) // 8 | 12 | 16 | 24
   showSoldOut         Boolean     @default(false)
   maxPerOrder         Int         @default(2) // most pairs of one size a buyer can take in one order
+  // How shoppers reach the store (footer, Help pages). Empty = not shown.
+  contactWhatsapp     String      @default("")
+  contactHours        String      @default("")
+  contactPhone        String      @default("")
+  contactEmail        String      @default("")
+  contactInstagram    String      @default("")
+  contactTiktok       String      @default("")
+  contactLocation     String      @default("")
+  // Help pages written by the owner (light markdown). Empty = page hidden.
+  policyDelivery      String      @default("") @db.Text
+  policyReturns       String      @default("") @db.Text
+  policyPrivacy       String      @default("") @db.Text
+  policyTerms         String      @default("") @db.Text
+  policiesUpdatedAt   DateTime?
   announcementEnabled Boolean     @default(false)
   announcementText    String      @default("")
   announcementLink    String      @default("")
