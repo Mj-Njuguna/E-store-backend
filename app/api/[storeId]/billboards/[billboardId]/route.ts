@@ -1,3 +1,4 @@
+import { isBillboardVideoUrl } from "@/lib/billboard";
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs";
 
@@ -85,10 +86,14 @@ export async function PATCH(
 
     const body = await req.json();
     
-    const { label, imageUrl } = body;
+    const { label, imageUrl, videoUrl = "" } = body;
     
     if (!userId) {
       return new NextResponse("Unauthenticated", { status: 403 });
+    }
+
+    if (!isBillboardVideoUrl(videoUrl)) {
+      return new NextResponse("Upload the video with the video button", { status: 400 });
     }
 
     if (!imageUrl) {
@@ -127,7 +132,8 @@ export async function PATCH(
       data: {
         // Internal name only; never shown on the store.
         label: typeof label === "string" ? label.trim().slice(0, 80) : "",
-        imageUrl
+        imageUrl,
+        videoUrl
       }
     });
   

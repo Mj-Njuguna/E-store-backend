@@ -24,10 +24,12 @@ import { Separator } from "@/components/ui/separator"
 import { Heading } from "@/components/ui/heading"
 import { AlertModal } from "@/components/modals/alert-modal"
 import ImageUpload from "@/components/ui/image-upload"
+import VideoUpload from "@/components/ui/video-upload"
 
 const formSchema = z.object({
   label: z.string().trim().max(80, "Keep the name under 80 characters."),
   imageUrl: z.string().min(1, "Upload the banner image."),
+  videoUrl: z.string(),
 });
 
 type BillboardFormValues = z.infer<typeof formSchema>
@@ -52,10 +54,9 @@ export const BillboardForm: React.FC<BillboardFormProps> = ({
 
   const form = useForm<BillboardFormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: initialData || {
-      label: '',
-      imageUrl: ''
-    }
+    defaultValues: initialData
+      ? { label: initialData.label, imageUrl: initialData.imageUrl, videoUrl: initialData.videoUrl ?? '' }
+      : { label: '', imageUrl: '', videoUrl: '' }
   });
 
   const onSubmit = async (data: BillboardFormValues) => {
@@ -121,7 +122,7 @@ export const BillboardForm: React.FC<BillboardFormProps> = ({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Banner image</FormLabel>
-                  <p className="text-xs text-muted-foreground">Shown full width at the top of brand pages that use this billboard, with no text on it. A wide image (about 3:1) works best.</p>
+                  <p className="text-xs text-muted-foreground">Shown full width at the top of brand pages that use this billboard, with no text on it. A wide image (about 3:1) works best. With a video, this image shows while it loads, and instead of it for people who turn off motion or use data saver.</p>
                   <FormControl>
                     <ImageUpload 
                       value={field.value ? [field.value] : []} 
@@ -134,6 +135,25 @@ export const BillboardForm: React.FC<BillboardFormProps> = ({
                 </FormItem>
               )}
             />
+          <FormField
+            control={form.control}
+            name="videoUrl"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Video <span className="font-normal text-muted-foreground">(optional)</span></FormLabel>
+                <p className="text-xs text-muted-foreground">MP4 or WebM, up to 50 MB. 6 to 15 seconds works best: it plays muted, on a loop, only while the banner is on screen, and shoppers can pause it.</p>
+                <FormControl>
+                  <VideoUpload
+                    value={field.value}
+                    disabled={loading}
+                    onChange={(url) => field.onChange(url)}
+                    onRemove={() => field.onChange('')}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
           <div className="md:grid md:grid-cols-3 gap-8">
             <FormField
               control={form.control}
