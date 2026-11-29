@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs';
 
 import prismadb from '@/lib/prismadb';
+import { uniqueSlug } from '@/lib/shop-address';
 
 export async function POST(
   req: Request,
@@ -20,10 +21,12 @@ export async function POST(
       return new NextResponse("Name is required", { status: 400 });
     }
 
+    // New shops get a free address and wait for platform approval (status "pending").
     const store = await prismadb.store.create({
       data: {
         name,
         userId,
+        slug: await uniqueSlug(String(name)),
       }
     });
   

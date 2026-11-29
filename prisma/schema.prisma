@@ -11,6 +11,12 @@ datasource db {
 model Store {
   id                  String      @id @default(uuid())
   name                String
+  // Shop address on the platform: <slug>.<platform domain>. Lowercase letters, digits, hyphens.
+  slug                String?     @unique
+  // The vendor's own domain (e.g. kicksbyjoy.co.ke), optional.
+  customDomain        String?     @unique
+  // pending (waiting for platform approval) | live | suspended
+  status              String      @default("pending")
   userId              String
   billboards          Billboard[] @relation("StoreToBillboard")
   categories          Category[]  @relation("StoreToCategory")
