@@ -20,6 +20,8 @@ model Store {
   orders          Order[]     @relation("StoreToOrder")
   // Storefront settings (edited in admin Settings, served by /api/[storeId]/storefront)
   displayName         String   @default("")
+  storefrontUrl       String   @default("")      // public shop address, shown as "View store" in the admin
+  shopperAuthIssuer   String   @default("")      // Clerk issuer the storefront's shoppers sign in with; checkout tokens must come from it
   logoUrl             String   @default("")
   faviconUrl          String   @default("")
   logoStyle           String   @default("box")   // box | wordmark | monogram | symbol | image

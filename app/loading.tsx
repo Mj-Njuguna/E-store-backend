@@ -1,14 +1,5 @@
-"use client";
+import { BasicSkeleton } from "@/components/page-skeletons";
 
-import { Loader } from "@/components/ui/loader";
+const Loading = () => <BasicSkeleton />;
 
-
-const Loading = () => {
-  return ( 
-    <div className="flex h-full w-full items-center justify-center">
-      <Loader />
-    </div>
-   );
-}
- 
 export default Loading;
