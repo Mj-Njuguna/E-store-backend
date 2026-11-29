@@ -3,6 +3,7 @@ import { auth } from '@clerk/nextjs';
 
 import prismadb from '@/lib/prismadb';
 import { corsHeaders } from "@/lib/api-response";
+import { isGender, isShopGender, matchesGender } from "@/lib/gender";
 
 export async function POST(
   req: Request,
@@ -13,7 +14,7 @@ export async function POST(
 
     const body = await req.json();
 
-    const { name, price, categoryId, colorId, sizeId, images, isFeatured, isArchived } = body;
+    const { name, price, categoryId, colorId, sizeId, images, isFeatured, isArchived, gender } = body;
 
     if (!userId) {
       return new NextResponse("Unauthenticated", { status: 403 });
@@ -43,6 +44,10 @@ export async function POST(
       return new NextResponse("Size id is required", { status: 400 });
     }
 
+    if (gender !== undefined && !isGender(gender)) {
+      return new NextResponse("Gender must be male, female, kids or unisex", { status: 400 });
+    }
+
     if (!params.storeId) {
       return new NextResponse("Store id is required", { status: 400 });
     }
@@ -67,6 +72,7 @@ export async function POST(
         categoryId,
         colorId,
         sizeId,
+        gender,
         storeId: params.storeId,
         images: {
           createMany: {
@@ -95,6 +101,8 @@ export async function GET(
     const colorId = searchParams.get('colorId') || undefined;
     const sizeId = searchParams.get('sizeId') || undefined;
     const isFeatured = searchParams.get('isFeatured');
+    const genderParam = searchParams.get('gender');
+    const gender = isShopGender(genderParam) ? genderParam : undefined;
 
     if (!params.storeId) {
       return new NextResponse("Store id is required", { status: 400 });
@@ -120,7 +128,9 @@ export async function GET(
       }
     });
   
-    return NextResponse.json(products, { headers: corsHeaders });
+    const shown = gender ? products.filter((p) => matchesGender(p.gender, gender)) : products;
+
+    return NextResponse.json(shown, { headers: corsHeaders });
   } catch (error) {
     console.log('[PRODUCTS_GET]', error);
     return new NextResponse("Internal error", { status: 500 });

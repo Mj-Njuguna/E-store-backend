@@ -2,6 +2,7 @@ import prismadb from "@/lib/prismadb";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
 import { queryCatalog } from "@/lib/catalog";
 import { isSort, toStorefront } from "@/lib/storefront-settings";
+import { isShopGender } from "@/lib/gender";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +14,9 @@ export async function OPTIONS() {
 
 /**
  * Public catalog: search, filter, sort and paginate pairs.
- * Query: q, category, size (EU values), color — each comma-separated for multi-select —
+ * Query: q, gender (male, female, kids; unisex pairs match male and female), category, size (EU values), color — each comma-separated for multi-select —
  * minPrice, maxPrice (KES), sort, limit (0 = counts only), offset, includeSold (1/0).
- * Returns: { items, total, facets: { sizes, sizeCounts, colors, categories, price } }
+ * Returns: { items, total, facets: { genders, sizes, sizeCounts, colors, categories, price } }
  */
 export async function GET(
   req: Request,
@@ -49,6 +50,7 @@ export async function GET(
 
     const result = await queryCatalog(params.storeId, {
       q: sp.get("q")?.slice(0, 100) || undefined,
+      genders: list("gender").filter(isShopGender),
       categories: list("category"),
       sizes: list("size"),
       colors: list("color"),

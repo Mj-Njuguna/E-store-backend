@@ -84,6 +84,8 @@ model Product {
   size        Size      @relation(fields: [sizeId], references: [id])
   colorId     String    // Foreign Key to Color
   color       Color     @relation(fields: [colorId], references: [id])
+  // Who the pair is for: male, female, kids or unisex (shown under Male and Female).
+  gender      String    @default("unisex")
   images      Image[]   // Relation to Image model
   orderItems  OrderItem[]   // Relation to Order model
   createdAt   DateTime  @default(now())
@@ -93,6 +95,7 @@ model Product {
   @@index([categoryId])
   @@index([sizeId])
   @@index([colorId])
+  @@index([gender])
 }
 
 model Order {

@@ -15,6 +15,8 @@ export type ProductColumn = {
   priceValue: number;
   categoryId: string;
   category: string;
+  /** Who it's for: Male, Female, Kids or Unisex. */
+  gender: string;
   sizeName: string;
   /** EU size value. */
   sizeValue: string;
@@ -39,7 +41,7 @@ export const columns: ColumnDef<ProductColumn>[] = [
         </span>
         <span className="min-w-0">
           <span className="block truncate font-medium capitalize">{row.original.name}</span>
-          <span className="block text-xs capitalize text-muted-foreground">{row.original.category}</span>
+          <span className="block text-xs text-muted-foreground"><span className="capitalize">{row.original.category}</span>, {row.original.gender}</span>
         </span>
       </div>
     ),

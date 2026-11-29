@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs";
 
+import { isGender } from "@/lib/gender";
 import prismadb from "@/lib/prismadb";
 import { corsHeaders } from "@/lib/api-response";
 
@@ -91,7 +92,7 @@ export async function PATCH(
 
     const body = await req.json();
 
-    const { name, price, categoryId, images, colorId, sizeId, isFeatured, isArchived } = body;
+    const { name, price, categoryId, images, colorId, sizeId, isFeatured, isArchived, gender } = body;
 
     if (!userId) {
       return new NextResponse("Unauthenticated", { status: 403 });
@@ -125,6 +126,10 @@ export async function PATCH(
       return new NextResponse("Size id is required", { status: 400 });
     }
 
+    if (gender !== undefined && !isGender(gender)) {
+      return new NextResponse("Gender must be male, female, kids or unisex", { status: 400 });
+    }
+
     const storeByUserId = await prismadb.store.findFirst({
       where: {
         id: params.storeId,
@@ -156,6 +161,7 @@ export async function PATCH(
         categoryId,
         colorId,
         sizeId,
+        gender,
         images: {
           deleteMany: {},
         },

@@ -1,3 +1,4 @@
+import { GENDER_SHORT, isGender } from "@/lib/gender";
 import { format } from "date-fns";
 
 import prismadb from "@/lib/prismadb";
@@ -34,6 +35,7 @@ const ProductsPage = async ({
     priceValue: item.price.toNumber(),
     categoryId: item.categoryId,
     category: item.category.name,
+    gender: isGender(item.gender) ? GENDER_SHORT[item.gender] : "Unisex",
     sizeName: item.size.name,
     sizeValue: item.size.value,
     colorId: item.colorId,

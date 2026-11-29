@@ -1,5 +1,6 @@
 import prismadb from "@/lib/prismadb";
 import type { CatalogSort } from "@/lib/storefront-settings";
+import { GENDER_LABELS, SHOP_GENDERS, matchesGender, type ShopGender } from "@/lib/gender";
 
 /**
  * Storefront catalog: filtering, search ranking, sorting and facets.
@@ -102,6 +103,8 @@ const sortItems = (items: CatalogItem[], sort: CatalogSort, q: string) => {
 
 export type CatalogQuery = {
   q?: string;
+  /** Who it's for (OR): male, female, kids. Unisex pairs match male and female. Empty = all. */
+  genders: ShopGender[];
   /** Category ids (OR). Empty = all. */
   categories: string[];
   /** EU size values (OR). Empty = all. */
@@ -117,7 +120,7 @@ export type CatalogQuery = {
   includeSold: boolean;
 };
 
-type Dimension = "category" | "size" | "color" | "price";
+type Dimension = "gender" | "category" | "size" | "color" | "price";
 
 /**
  * Filter, sort and page the catalog.
@@ -138,6 +141,7 @@ export const queryCatalog = async (storeId: string, query: CatalogQuery) => {
 
   const price = (item: CatalogItem) => Number(item.price);
   const passes: Record<Dimension, (item: CatalogItem) => boolean> = {
+    gender: (item) => query.genders.length === 0 || query.genders.some((g) => matchesGender(item.gender, g)),
     category: (item) => query.categories.length === 0 || query.categories.includes(item.categoryId),
     size: (item) => query.sizes.length === 0 || query.sizes.includes(item.size?.value ?? ""),
     color: (item) => query.colors.length === 0 || query.colors.includes(item.colorId),
@@ -186,6 +190,13 @@ export const queryCatalog = async (storeId: string, query: CatalogQuery) => {
     .map((c) => ({ ...c, count: categoryCountMap.get(c.id) ?? 0 }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
+  const genderScope = matchingExcept("gender");
+  const genders = SHOP_GENDERS.map((value) => ({
+    value,
+    name: GENDER_LABELS[value],
+    count: genderScope.filter((item) => matchesGender(item.gender, value)).length,
+  })).filter((g) => g.count > 0 || query.genders.includes(g.value));
+
   const priced = matchingExcept("price").map(price);
   const priceBounds = priced.length
     ? { min: Math.min(...priced), max: Math.max(...priced) }
@@ -195,6 +206,7 @@ export const queryCatalog = async (storeId: string, query: CatalogQuery) => {
     items: query.limit > 0 ? sorted.slice(query.offset, query.offset + query.limit) : [],
     total: sorted.length,
     facets: {
+      genders,
       sizes: sizeValues,
       sizeCounts,
       colors,
