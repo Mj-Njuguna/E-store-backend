@@ -2,6 +2,8 @@ export interface Billboard {
   id: string;
   label: string;
   imageUrl: string;
+  /** Optional muted, looping video ("" = none); imageUrl is its poster. */
+  videoUrl?: string;
   createdAt: string | Date;
   updatedAt: string | Date;
   storeId: string;
