@@ -1,35 +1,27 @@
-import { format } from "date-fns";
-
 import prismadb from "@/lib/prismadb";
+import { getSetupStats } from "@/lib/setup-stats";
 
-import { SizeColumn } from "./components/columns"
+import { SizeColumn } from "./components/columns";
 import { SizesClient } from "./components/client";
 
-const SizesPage = async ({
-  params
-}: {
-  params: { storeId: string }
-}) => {
-  const sizes = await prismadb.size.findMany({
-    where: {
-      storeId: params.storeId
-    },
-    orderBy: {
-      createdAt: 'desc'
-    }
-  });
+const SizesPage = async ({ params }: { params: { storeId: string } }) => {
+  const [sizes, stats] = await Promise.all([
+    prismadb.size.findMany({ where: { storeId: params.storeId } }),
+    getSetupStats(params.storeId),
+  ]);
 
-  const formattedSizes: SizeColumn[] = sizes.map((item) => ({
-    id: item.id,
-    name: item.name,
-    value: item.value,
-    createdAt: format(item.createdAt, 'MMMM do, yyyy'),
-  }));
+  // A size chart reads in EU order.
+  const rows: SizeColumn[] = sizes
+    .map((item) => {
+      const usage = stats.size(item.id);
+      return { id: item.id, name: item.name, value: item.value, createdAt: item.createdAt.toISOString(), products: usage.products, pairs: usage.pairs };
+    })
+    .sort((a, b) => parseFloat(a.value) - parseFloat(b.value) || a.name.localeCompare(b.name));
 
   return (
     <div className="flex-col">
       <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6 lg:p-8">
-        <SizesClient data={formattedSizes} />
+        <SizesClient data={rows} />
       </div>
     </div>
   );

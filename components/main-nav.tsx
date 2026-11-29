@@ -22,7 +22,7 @@ export const PRIMARY_NAV: NavItem[] = [
 ];
 
 export const SETUP_NAV: NavItem[] = [
-  { path: "/categories", label: "Categories", description: "Brands shoppers browse by" },
+  { path: "/categories", label: "Brands", description: "What shoppers browse by" },
   { path: "/sizes", label: "Sizes", description: "Size chart for your pairs" },
   { path: "/colors", label: "Colours", description: "Colour names and swatches" },
   { path: "/billboards", label: "Billboards", description: "Banner images for brand pages" },

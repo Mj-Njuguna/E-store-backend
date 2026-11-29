@@ -9,6 +9,11 @@ export type CategoryColumn = {
   name: string;
   billboardLabel: string;
   createdAt: string;
+  billboardImage?: string;
+  hasVideo?: boolean;
+  products?: number;
+  pairs?: number;
+  shopUrl?: string;
 }
 
 export const columns: ColumnDef<CategoryColumn>[] = [

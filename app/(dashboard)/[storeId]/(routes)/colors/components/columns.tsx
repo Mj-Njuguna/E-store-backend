@@ -9,6 +9,7 @@ export type ColorColumn = {
   name: string;
   value: string;
   createdAt: string;
+  products?: number;
 }
 
 export const columns: ColumnDef<ColorColumn>[] = [

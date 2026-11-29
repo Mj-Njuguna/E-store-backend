@@ -9,6 +9,8 @@ export type SizeColumn = {
   name: string;
   value: string;
   createdAt: string;
+  products?: number;
+  pairs?: number;
 }
 
 const REGION_WORDS: Record<string, string> = { uk: "UK", us: "US", usa: "US", eu: "EU", mens: "Men's", womens: "Women's" };
