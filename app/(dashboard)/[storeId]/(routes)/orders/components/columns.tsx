@@ -22,6 +22,12 @@ export type OrderColumn = {
   /** Fulfilment label ("To pack", "On its way"...); "" before payment. */
   fulfillment: string;
   delivery: string;
+  /** Short order number shoppers see ("AE886C"). */
+  ref: string;
+  deliveryFee: number;
+  lines: { name: string; brand: string; size: string; quantity: number; unitPrice: number }[];
+  /** Never paid and past the payment timeout: safe to delete. */
+  deletable: boolean;
 }
 
 /** Items link to the order's page. */

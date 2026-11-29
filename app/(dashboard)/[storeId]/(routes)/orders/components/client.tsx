@@ -1,6 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import axios from "axios";
+import { toast } from "react-hot-toast";
+import { useParams, useRouter } from "next/navigation";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Download, Trash } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { AlertModal } from "@/components/modals/alert-modal";
+import { downloadCsv, toCsv } from "@/lib/csv";
 
 import { DataTable } from "@/components/ui/data-table";
 import { Heading } from "@/components/ui/heading";
@@ -48,9 +57,20 @@ const segment = (active: boolean) =>
     active ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"
   );
 
+const stamp = (iso: string) => {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 export const OrderClient: React.FC<OrderClientProps> = ({
   data
 }) => {
+  const params = useParams();
+  const router = useRouter();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirm, setConfirm] = useState<string[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [status, setStatus] = useState<OrderOutcome | "all">("all");
   const [search, setSearch] = useState("");
   const [range, setRange] = useState<Range>("all");
@@ -83,6 +103,118 @@ export const OrderClient: React.FC<OrderClientProps> = ({
     if (sort === "amount-asc") return [...list].sort((a, b) => a.amount - b.amount);
     return list; // already newest first from the server
   }, [data, matchesSearchAndRange, status, sort]);
+
+  // Only orders that never got paid (and are past the payment timeout) can be deleted.
+  const deletableVisible = visible.filter((o) => o.deletable);
+  const selectedVisible = deletableVisible.filter((o) => selected.has(o.id));
+  const toggle = (id: string) =>
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const allChecked = deletableVisible.length > 0 && selectedVisible.length === deletableVisible.length;
+
+  const tableColumns = useMemo<ColumnDef<OrderColumn>[]>(
+    () => [
+      {
+        id: "select",
+        header: () =>
+          deletableVisible.length > 0 ? (
+            <input
+              type="checkbox"
+              aria-label="Select every order that can be deleted"
+              checked={allChecked}
+              onChange={() => setSelected(allChecked ? new Set() : new Set(deletableVisible.map((o) => o.id)))}
+              className="h-4 w-4"
+            />
+          ) : null,
+        cell: ({ row }) =>
+          row.original.deletable ? (
+            <input
+              type="checkbox"
+              aria-label={`Select order ${row.original.ref}`}
+              checked={selected.has(row.original.id)}
+              onChange={() => toggle(row.original.id)}
+              className="h-4 w-4"
+            />
+          ) : null,
+      },
+      ...columns,
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selected, allChecked, deletableVisible.length]
+  );
+
+  const remove = async () => {
+    if (!confirm) return;
+    try {
+      setDeleting(true);
+      const { data: result } = await axios.delete(`/api/${params.storeId}/orders`, { data: { ids: confirm } });
+      toast.success(
+        result.kept
+          ? `Deleted ${result.deleted}. Kept ${result.kept} that were paid or still in progress.`
+          : `Deleted ${result.deleted} ${result.deleted === 1 ? "order" : "orders"}.`
+      );
+      setSelected(new Set());
+      setConfirm(null);
+      router.refresh();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message ?? "Couldn't delete. Try again.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const rangeLabel = range === "all" ? "all-time" : range;
+  const today = stamp(new Date().toISOString()).slice(0, 10);
+
+  /** One row per order, exactly as filtered on screen. */
+  const downloadOrders = () => {
+    const rows = visible.map((o) => [
+      stamp(o.createdAt),
+      o.ref,
+      OUTCOME_LABELS[o.outcome],
+      o.fulfillment,
+      o.lines.map((l) => `${l.brand ? `${l.brand} ` : ""}${l.name}${l.size ? ` ${l.size}` : ""} x${l.quantity}`).join("; "),
+      o.units,
+      o.amount,
+      o.delivery,
+      o.deliveryFee || "",
+      o.receipt,
+      o.phone,
+      o.failureReason,
+    ]);
+    downloadCsv(
+      `orders-${rangeLabel}-${today}.csv`,
+      toCsv(["Date", "Order", "Payment", "Fulfilment", "Items", "Pairs", "Amount (KSh)", "Delivery", "Delivery fee (KSh)", "M-Pesa receipt", "Phone", "Failure reason"], rows)
+    );
+  };
+
+  /** Pairs sold and revenue per product and size, from the paid orders on screen. */
+  const downloadSales = () => {
+    const sales = new Map<string, { brand: string; name: string; size: string; pairs: number; revenue: number }>();
+    for (const o of visible) {
+      if (o.outcome !== "paid") continue;
+      for (const l of o.lines) {
+        const key = `${l.brand}|${l.name}|${l.size}`;
+        const row = sales.get(key) ?? { brand: l.brand, name: l.name, size: l.size, pairs: 0, revenue: 0 };
+        row.pairs += l.quantity;
+        row.revenue += l.unitPrice * l.quantity;
+        sales.set(key, row);
+      }
+    }
+    const list = Array.from(sales.values()).sort((a, b) => b.revenue - a.revenue);
+    const total = list.reduce((t, r) => ({ pairs: t.pairs + r.pairs, revenue: t.revenue + r.revenue }), { pairs: 0, revenue: 0 });
+    downloadCsv(
+      `sales-by-product-${rangeLabel}-${today}.csv`,
+      toCsv(
+        ["Brand", "Product", "Size", "Pairs sold", "Revenue (KSh)"],
+        [...list.map((r) => [r.brand, r.name, r.size, r.pairs, Math.round(r.revenue)]), ["Total", "", "", total.pairs, Math.round(total.revenue)]]
+      )
+    );
+  };
 
   const chips: ActiveChip[] = [
     ...(status !== "all" ? [{ key: "status", label: OUTCOME_LABELS[status], onRemove: () => setStatus("all") }] : []),
@@ -147,8 +279,35 @@ export const OrderClient: React.FC<OrderClientProps> = ({
         </div>
       </FilterBar>
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedVisible.length > 0 ? (
+            <Button variant="destructive" size="sm" onClick={() => setConfirm(selectedVisible.map((o) => o.id))}>
+              <Trash className="mr-2 h-4 w-4" /> Delete {selectedVisible.length} selected
+            </Button>
+          ) : (
+            deletableVisible.length > 0 && (
+              <Button variant="outline" size="sm" onClick={() => setConfirm(deletableVisible.map((o) => o.id))}>
+                <Trash className="mr-2 h-4 w-4" /> Delete {deletableVisible.length} failed or not completed
+              </Button>
+            )
+          )}
+          <span className="text-xs text-muted-foreground">Paid orders are kept as records and can&apos;t be deleted.</span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={downloadOrders} disabled={visible.length === 0}>
+            <Download className="mr-2 h-4 w-4" /> Orders (CSV)
+          </Button>
+          <Button variant="outline" size="sm" onClick={downloadSales} disabled={!visible.some((o) => o.outcome === "paid")}>
+            <Download className="mr-2 h-4 w-4" /> Sales by product (CSV)
+          </Button>
+        </div>
+      </div>
+
+      <AlertModal isOpen={confirm !== null} onClose={() => setConfirm(null)} onConfirm={remove} loading={deleting} />
+
       <DataTable
-        columns={columns}
+        columns={tableColumns}
         data={visible}
         emptyText={
           data.length === 0

@@ -1,5 +1,6 @@
 import prismadb from "@/lib/prismadb";
-import { orderOutcome, orderValue } from "@/lib/order-metrics";
+import { PENDING_TIMEOUT_MS, orderOutcome, orderValue } from "@/lib/order-metrics";
+import { orderRef } from "@/lib/shopper-orders";
 import { FULFILLMENT_LABELS, type Fulfillment } from "@/lib/delivery";
 
 import { OrderColumn } from "./components/columns";
@@ -19,7 +20,7 @@ const OrdersPage = async ({
     include: {
       orderItems: {
         include: {
-          product: { select: { id: true, name: true, price: true } }
+          product: { select: { id: true, name: true, price: true, category: { select: { name: true } } } }
         }
       }
     },
@@ -50,6 +51,16 @@ const OrdersPage = async ({
       phone: order.phone,
       fulfillment: order.fulfillment ? FULFILLMENT_LABELS[order.fulfillment as Fulfillment] ?? "" : "",
       delivery: order.deliveryLabel,
+      ref: orderRef(order.id),
+      deliveryFee: order.deliveryFee,
+      lines: order.orderItems.map((item) => ({
+        name: item.product.name,
+        brand: item.product.category?.name ?? "",
+        size: item.sizeLabel,
+        quantity: item.quantity || 1,
+        unitPrice: Number(item.price ?? item.product.price),
+      })),
+      deletable: (outcome === "failed" || outcome === "not_completed") && now - order.createdAt.getTime() >= PENDING_TIMEOUT_MS,
     };
   });
 
