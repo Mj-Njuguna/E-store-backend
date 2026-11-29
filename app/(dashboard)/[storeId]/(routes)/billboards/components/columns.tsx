@@ -10,6 +10,8 @@ export type BillboardColumn = {
   label: string;
   imageUrl: string;
   createdAt: string;
+  hasVideo?: boolean;
+  usedBy?: string[];
 }
 
 export const columns: ColumnDef<BillboardColumn>[] = [
