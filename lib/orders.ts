@@ -35,6 +35,9 @@ export const markOrderPaid = async (
           isPaid: true,
           paymentStatus: "completed",
           paymentMessage: "",
+          paidAt: new Date(),
+          fulfillment: "to_pack",
+          ...(details.receipt ? { mpesaReceipt: details.receipt } : {}),
           ...(details.phone ? { phone: details.phone } : {}),
           ...(details.receipt ? { address: details.receipt } : {}), // receipt stored as reference
         },

@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { publishedPolicies, toPublicContact } from "@/lib/policies";
+import { publicDeliveryOptions } from "@/lib/delivery";
 import type { Store } from "@prisma/client";
 
 import {
@@ -152,6 +153,8 @@ export const toStorefront = (store: Store) => ({
     maxPerOrder: store.maxPerOrder,
   },
   contact: toPublicContact(store),
+  /** Delivery options at checkout (empty: no delivery step). */
+  delivery: publicDeliveryOptions(store.deliveryOptions),
   /** Help pages with text, in menu order. */
   policies: publishedPolicies(store),
   announcement: {
