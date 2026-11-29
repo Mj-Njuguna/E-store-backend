@@ -3,6 +3,7 @@ import prismadb from "@/lib/prismadb";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
 import { verifyShopper } from "@/lib/shopper-auth";
 import { effectivePrice, heldByVariant } from "@/lib/inventory";
+import { checkoutDeliverySchema, parseDeliveryOptions, type DeliveryOption } from "@/lib/delivery";
 import { Prisma } from "@prisma/client";
 
 /** A checkout the shopper can fix (sold out, over the limit, price changed). */
@@ -38,7 +39,7 @@ export async function POST(
     return jsonError("Invalid JSON body", 400);
   }
 
-  const { phone, amount: clientAmount, userId: claimedUserId, items } = body ?? {};
+  const { phone, amount: clientAmount, userId: claimedUserId, items, delivery: deliveryInput } = body ?? {};
 
   if (!phone || !Array.isArray(items) || items.length === 0) {
     return jsonError("phone and items are required", 400);
@@ -47,7 +48,7 @@ export async function POST(
   // Who is paying: from the verified sign-in token, never from the body alone.
   const store = await prismadb.store.findUnique({
     where: { id: params.storeId },
-    select: { shopperAuthIssuer: true, maxPerOrder: true },
+    select: { shopperAuthIssuer: true, maxPerOrder: true, deliveryOptions: true },
   });
   if (!store) {
     return jsonError("Store not found", 404);
@@ -76,6 +77,24 @@ export async function POST(
 
   // Lines as sent: { variantId, quantity } (one size of a product), or the
   // older { id: productId } from storefronts that predate sizes with stock.
+  // Delivery: required when the store offers options; its fee is part of the charge.
+  const deliveryOptions = parseDeliveryOptions(store.deliveryOptions).filter((o) => o.enabled);
+  let delivery: { option: DeliveryOption; name: string; phone: string; address: string } | null = null;
+  if (deliveryOptions.length > 0) {
+    const parsed = checkoutDeliverySchema.safeParse(deliveryInput);
+    if (!parsed.success) {
+      return jsonError(parsed.error.issues[0]?.message ?? "Choose how it gets to you", 400, "delivery");
+    }
+    const option = deliveryOptions.find((o) => o.id === parsed.data.optionId);
+    if (!option) {
+      return jsonError("That delivery option isn't available any more. Choose another.", 409, "delivery");
+    }
+    if (option.destination !== "none" && parsed.data.address.length < 3) {
+      return jsonError(option.destination === "station" ? "Enter your pick-up station or town" : "Enter your delivery address", 400, "delivery");
+    }
+    delivery = { option, name: parsed.data.name, phone: parsed.data.phone, address: option.destination === "none" ? "" : parsed.data.address };
+  }
+
   type Line = { variantId?: string; productId?: string; quantity: number };
   const lines: Line[] = [];
   for (const item of items) {
@@ -151,7 +170,7 @@ export async function POST(
         }
 
         // M-Pesa only accepts whole KES: round up.
-        const total = Math.ceil(totalCents / 100);
+        const total = Math.ceil(totalCents / 100) + (delivery?.option.fee ?? 0);
         if (total < 1) throw new CheckoutError("Order total must be at least KES 1", 400);
         if (clientAmount !== undefined && Number(clientAmount) !== total) {
           throw new CheckoutError(
@@ -168,6 +187,17 @@ export async function POST(
             amount: total,
             phone,
             userId,
+            ...(delivery
+              ? {
+                  deliveryOptionId: delivery.option.id,
+                  deliveryLabel: delivery.option.label,
+                  courier: delivery.option.courier,
+                  deliveryFee: delivery.option.fee,
+                  deliveryName: delivery.name,
+                  deliveryPhone: delivery.phone,
+                  deliveryAddress: delivery.address,
+                }
+              : {}),
             orderItems: {
               create: orderLines.map((line) => ({
                 product: { connect: { id: line.productId } },

@@ -1,5 +1,6 @@
 import prismadb from "@/lib/prismadb";
 import { orderOutcome, orderValue } from "@/lib/order-metrics";
+import { FULFILLMENT_LABELS, type Fulfillment } from "@/lib/delivery";
 
 import { OrderColumn } from "./components/columns";
 import { OrderClient } from "./components/client";
@@ -44,9 +45,11 @@ const OrdersPage = async ({
       amount: orderValue(order),
       outcome,
       failureReason: outcome === "failed" ? order.paymentMessage : "",
-      // The M-Pesa receipt number is stored in Order.address by the payment callback.
-      receipt: outcome === "paid" ? order.address : "",
+      // The M-Pesa receipt: its own field now; older orders kept it in Order.address.
+      receipt: outcome === "paid" ? order.mpesaReceipt || order.address : "",
       phone: order.phone,
+      fulfillment: order.fulfillment ? FULFILLMENT_LABELS[order.fulfillment as Fulfillment] ?? "" : "",
+      delivery: order.deliveryLabel,
     };
   });
 

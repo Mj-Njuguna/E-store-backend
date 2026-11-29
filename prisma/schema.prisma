@@ -52,6 +52,8 @@ model Store {
   policyPrivacy       String      @default("") @db.Text
   policyTerms         String      @default("") @db.Text
   policiesUpdatedAt   DateTime?
+  // Delivery options shown at checkout: JSON list (see lib/delivery.ts). Empty = no delivery step.
+  deliveryOptions     String      @default("[]") @db.Text
   announcementEnabled Boolean     @default(false)
   announcementText    String      @default("")
   announcementLink    String      @default("")
@@ -135,11 +137,30 @@ model Order {
   paymentMessage    String      @default("")
   // Whole KES charged via M-Pesa, computed server-side from product prices
   amount            Int         @default(0)
+  // M-Pesa receipt number (older orders keep it in `address`).
+  mpesaReceipt      String      @default("")
+  paidAt            DateTime?
+  // Delivery chosen at checkout (copied, so later option edits don't change past orders).
+  deliveryOptionId  String      @default("")
+  deliveryLabel     String      @default("")
+  courier           String      @default("")
+  deliveryFee       Int         @default(0)
+  deliveryName      String      @default("")
+  deliveryPhone     String      @default("")
+  deliveryAddress   String      @default("")
+  // Fulfilment after payment: "" (not paid yet) | to_pack | dispatched | ready | delivered | collected
+  fulfillment       String      @default("")
+  trackingCode      String      @default("")
+  trackingUrl       String      @default("")
+  dispatchedAt      DateTime?
+  readyAt           DateTime?
+  completedAt       DateTime?
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
   @@index([storeId])
   @@index([checkoutRequestId])
+  @@index([userId])
 }
 
 // Intermediary for a many-to-many relationship

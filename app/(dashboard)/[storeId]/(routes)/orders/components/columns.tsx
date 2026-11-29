@@ -6,6 +6,8 @@ import { format } from "date-fns"
 import { OrderStatus } from "@/components/order-status"
 import type { OrderOutcome } from "@/lib/order-metrics"
 import { formatKes } from "@/lib/utils"
+import Link from "next/link"
+import { useParams } from "next/navigation"
 
 export type OrderColumn = {
   id: string;
@@ -17,7 +19,16 @@ export type OrderColumn = {
   failureReason: string;
   receipt: string;
   phone: string;
+  /** Fulfilment label ("To pack", "On its way"...); "" before payment. */
+  fulfillment: string;
+  delivery: string;
 }
+
+/** Items link to the order's page. */
+const OrderLink = ({ id, children }: { id: string; children: React.ReactNode }) => {
+  const params = useParams();
+  return <Link href={`/${params.storeId}/orders/${id}`} className="hover:underline">{children}</Link>;
+};
 
 export const columns: ColumnDef<OrderColumn>[] = [
   {
@@ -38,7 +49,7 @@ export const columns: ColumnDef<OrderColumn>[] = [
     header: "Items",
     cell: ({ row }) => (
       <div className="max-w-[22rem]">
-        <p className="capitalize">{row.original.products || "No items"}</p>
+        <p className="capitalize"><OrderLink id={row.original.id}>{row.original.products || "No items"}</OrderLink></p>
         <p className="text-xs text-muted-foreground tabular">
           {row.original.units} {row.original.units === 1 ? "item" : "items"}
         </p>
@@ -66,6 +77,21 @@ export const columns: ColumnDef<OrderColumn>[] = [
         )}
       </div>
     ),
+  },
+  {
+    accessorKey: "fulfillment",
+    header: "Fulfilment",
+    cell: ({ row }) =>
+      row.original.fulfillment ? (
+        <div>
+          <span className={row.original.fulfillment === "To pack" ? "bg-brand px-2 py-0.5 text-xs font-semibold text-brand-foreground" : "border border-border px-2 py-0.5 text-xs"}>
+            {row.original.fulfillment}
+          </span>
+          {row.original.delivery && <p className="mt-1 text-xs text-muted-foreground">{row.original.delivery}</p>}
+        </div>
+      ) : (
+        <span className="text-xs text-muted-foreground">-</span>
+      ),
   },
   {
     accessorKey: "receipt",
