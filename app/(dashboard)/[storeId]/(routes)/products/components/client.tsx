@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useAdminTemplate } from "@/components/admin-template";
+
+import { useCallback, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 
@@ -13,7 +15,8 @@ import { PriceFilter } from "@/components/filters/price-filter";
 import type { ActiveChip } from "@/components/filters/active-filter-chips";
 import { formatKes } from "@/lib/utils";
 
-import { LOW_STOCK, ProductColumn, columns } from "./columns";
+import { LOW_STOCK, ProductColumn, makeColumns } from "./columns";
+import { compareSizes } from "@/lib/templates";
 
 interface ProductsClientProps {
   data: ProductColumn[];
@@ -44,6 +47,10 @@ export const ProductsClient: React.FC<ProductsClientProps> = ({
   data
 }) => {
   const params = useParams();
+  const { template, w } = useAdminTemplate();
+  const shoeSizes = template.sizes.system === "shoe";
+  const sizeText = useCallback((v: string) => (shoeSizes ? `EU ${v}` : v), [shoeSizes]);
+  const columns = useMemo(() => makeColumns(template), [template]);
   const router = useRouter();
 
   const [search, setSearch] = useState("");
@@ -92,8 +99,8 @@ export const ProductsClient: React.FC<ProductsClientProps> = ({
       .map((p) => ({ value: p.categoryId, label: p.category, count: brandCounts.get(p.categoryId) ?? 0 }))
       .sort((a, b) => a.label.localeCompare(b.label));
     const size: FilterOption[] = Array.from(new Set(data.flatMap((p) => p.sizes.map((s) => s.value))))
-      .map((value) => ({ value, label: `EU ${value}`, count: sizeCounts.get(value) ?? 0 }))
-      .sort((a, b) => parseFloat(a.value) - parseFloat(b.value));
+      .map((value) => ({ value, label: sizeText(value), count: sizeCounts.get(value) ?? 0 }))
+      .sort((a, b) => compareSizes(a.value, b.value));
     const color: FilterOption[] = unique((p) => p.colorId)
       .map((p) => ({
         value: p.colorId,
@@ -110,7 +117,7 @@ export const ProductsClient: React.FC<ProductsClientProps> = ({
     const priced = data.filter((p) => matches(p, "price")).map((p) => p.priceValue);
     const bounds = priced.length ? { min: Math.min(...priced), max: Math.max(...priced) } : { min: 0, max: 0 };
     return { brand, size, color, status, bounds };
-  }, [data, matches]);
+  }, [data, matches, sizeText]);
 
   const labelOf = (list: FilterOption[], value: string) => list.find((o) => o.value === value)?.label ?? value;
   const priceLabel =
@@ -124,7 +131,7 @@ export const ProductsClient: React.FC<ProductsClientProps> = ({
 
   const chips: ActiveChip[] = [
     ...brands.map((v) => ({ key: `b-${v}`, label: labelOf(options.brand, v), onRemove: () => setBrands(brands.filter((x) => x !== v)) })),
-    ...sizes.map((v) => ({ key: `s-${v}`, label: `EU ${v}`, onRemove: () => setSizes(sizes.filter((x) => x !== v)) })),
+    ...sizes.map((v) => ({ key: `s-${v}`, label: sizeText(v), onRemove: () => setSizes(sizes.filter((x) => x !== v)) })),
     ...colors.map((v) => ({ key: `c-${v}`, label: labelOf(options.color, v), onRemove: () => setColors(colors.filter((x) => x !== v)) })),
     ...statuses.map((v) => ({ key: `st-${v}`, label: STATUS_LABELS[v], onRemove: () => setStatuses(statuses.filter((x) => x !== v)) })),
     ...(priceLabel ? [{ key: "price", label: priceLabel, onRemove: () => setPrice({}) }] : []),
@@ -150,15 +157,15 @@ export const ProductsClient: React.FC<ProductsClientProps> = ({
       <FilterBar
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Search name, brand or colour"
+        searchPlaceholder={`Search name, ${w.group} or colour`}
         chips={chips}
         onClearAll={clearAll}
         shown={visible.length}
         total={data.length}
         noun={["product", "products"]}
       >
-        <MultiSelectFilter label="Brand" options={options.brand} selected={brands} onChange={setBrands} searchable />
-        <MultiSelectFilter label="Size" options={options.size} selected={sizes} onChange={setSizes} />
+        <MultiSelectFilter label={w.Group} options={options.brand} selected={brands} onChange={setBrands} searchable />
+        <MultiSelectFilter label={template.sizes.system === "shoe" ? "Size" : template.sizes.label} options={options.size} selected={sizes} onChange={setSizes} />
         <MultiSelectFilter label="Colour" options={options.color} selected={colors} onChange={setColors} searchable />
         <MultiSelectFilter label="Status" options={options.status} selected={statuses} onChange={(v) => setStatuses(v as Status[])} />
         <PriceFilter min={price.min} max={price.max} bounds={options.bounds} onChange={setPrice} />
@@ -168,7 +175,7 @@ export const ProductsClient: React.FC<ProductsClientProps> = ({
         data={visible}
         emptyText={
           data.length === 0
-            ? "No products yet. Add your first pair to start selling."
+            ? `No products yet. Add your first ${w.item} to start selling.`
             : "No products match these filters. Remove a filter or clear them all."
         }
       />

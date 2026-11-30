@@ -1,5 +1,7 @@
 "use client"
 
+import { useAdminTemplate } from "@/components/admin-template";
+
 import * as z from "zod"
 import axios from "axios"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -156,6 +158,9 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
 }) => {
   const params = useParams();
   const router = useRouter();
+  const { template, w } = useAdminTemplate();
+  const sectionLabel = (key: keyof typeof HOME_SECTION_LABELS) =>
+    key === "brands" ? `Shop by ${w.group}` : HOME_SECTION_LABELS[key];
 
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -588,7 +593,7 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                 <FormItem className="max-w-xl">
                   <FormLabel>Headline</FormLabel>
                   <FormControl>
-                    <Input disabled={loading} placeholder={DEFAULT_HERO_TITLE} {...field} />
+                    <Input disabled={loading} placeholder={template.home.heroTitle || DEFAULT_HERO_TITLE} {...field} />
                   </FormControl>
                   <FormDescription>Leave empty to use the default shown.</FormDescription>
                   <FormMessage />
@@ -605,7 +610,7 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                     <textarea
                       disabled={loading}
                       rows={3}
-                      placeholder={DEFAULT_HERO_TEXT}
+                      placeholder={template.home.heroText || DEFAULT_HERO_TEXT}
                       className="flex w-full border border-input bg-card px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                       {...field}
                     />
@@ -626,10 +631,10 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                         checked={enabled}
                         onChange={() => toggleSection(key)}
                         disabled={loading}
-                        label={`Show ${HOME_SECTION_LABELS[key]}`}
+                        label={`Show ${sectionLabel(key)}`}
                       />
                       <span className={cn("flex-1 text-sm font-medium", !enabled && "text-muted-foreground")}>
-                        {HOME_SECTION_LABELS[key]}
+                        {sectionLabel(key)}
                       </span>
                       {enabled && (
                         <span className="flex gap-1">
@@ -640,7 +645,7 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                             className="h-8 w-8"
                             disabled={loading || position === 0}
                             onClick={() => moveSection(key, -1)}
-                            aria-label={`Move ${HOME_SECTION_LABELS[key]} up`}
+                            aria-label={`Move ${sectionLabel(key)} up`}
                           >
                             <ArrowUp className="h-4 w-4" />
                           </Button>
@@ -651,7 +656,7 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                             className="h-8 w-8"
                             disabled={loading || position === sections.length - 1}
                             onClick={() => moveSection(key, 1)}
-                            aria-label={`Move ${HOME_SECTION_LABELS[key]} down`}
+                            aria-label={`Move ${sectionLabel(key)} down`}
                           >
                             <ArrowDown className="h-4 w-4" />
                           </Button>
@@ -732,10 +737,10 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
               render={({ field }) => (
                 <FormItem className="flex max-w-xl items-start gap-4 space-y-0">
                   <FormControl>
-                    <Switch checked={field.value} onChange={field.onChange} disabled={loading} label="Show sold pairs" />
+                    <Switch checked={field.value} onChange={field.onChange} disabled={loading} label={`Show sold ${w.items}`} />
                   </FormControl>
                   <div>
-                    <FormLabel>Show sold pairs</FormLabel>
+                    <FormLabel>Show sold {w.items}</FormLabel>
                     <FormDescription>
                       Sold-out products stay listed, marked as sold, after the ones for sale. Useful to show what you stock.
                       Products you hide yourself stay hidden.
@@ -749,7 +754,7 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
               name="maxPerOrder"
               render={({ field }) => (
                 <FormItem className="max-w-xs">
-                  <FormLabel>Most pairs of one size per order</FormLabel>
+                  <FormLabel>Most {w.items} of one {template.sizes.system === "simple" ? "option" : "size"} per order</FormLabel>
                   <Select
                     disabled={loading}
                     value={String(field.value)}
@@ -763,7 +768,7 @@ export const SettingsForm: React.FC<SettingsFormProps> = ({
                     <SelectContent>
                       {[1, 2, 3, 4, 5, 10].map((n) => (
                         <SelectItem key={n} value={String(n)}>
-                          {n} {n === 1 ? "pair" : "pairs"}
+                          {n} {n === 1 ? w.item : w.items}
                         </SelectItem>
                       ))}
                     </SelectContent>

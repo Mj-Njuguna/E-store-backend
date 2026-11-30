@@ -2,6 +2,7 @@ import prismadb from "@/lib/prismadb";
 import { variantInclude, withInventory, type PublicProductOf } from "@/lib/inventory";
 import type { CatalogSort } from "@/lib/storefront-settings";
 import { GENDER_LABELS, SHOP_GENDERS, matchesGender, type ShopGender } from "@/lib/gender";
+import { compareSizes } from "@/lib/templates";
 
 /**
  * Storefront catalog: filtering, search ranking, sorting and facets.
@@ -158,7 +159,7 @@ export const queryCatalog = async (storeId: string, query: CatalogQuery) => {
   };
 
   // Sizes in stock anywhere in scope; each count is how many products have that size in stock.
-  const sizeValues = Array.from(new Set(scope.flatMap((i) => i.sizes))).sort((a, b) => parseFloat(a) - parseFloat(b));
+  const sizeValues = Array.from(new Set(scope.flatMap((i) => i.sizes))).sort(compareSizes);
   const sizeCountMap = new Map<string, number>();
   for (const item of matchingExcept("size")) {
     for (const value of item.sizes) sizeCountMap.set(value, (sizeCountMap.get(value) ?? 0) + 1);

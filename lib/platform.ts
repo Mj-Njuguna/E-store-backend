@@ -4,6 +4,7 @@ import prismadb from "@/lib/prismadb";
 import { isValidSlug } from "@/lib/shop-address";
 import { toKenyanMsisdn } from "@/lib/policies";
 import { hasOwnMpesa, mpesaSelect } from "@/lib/mpesa-config";
+import { TEMPLATE_IDS } from "@/lib/templates";
 
 /** Whether this signed-in user runs the platform (approves and suspends shops). */
 export const isPlatformAdmin = async (userId: string | null | undefined) =>
@@ -31,6 +32,7 @@ export const onboardingSchema = z.object({
     .refine(isValidSlug, "Use 3 to 40 lowercase letters, numbers and single hyphens"),
   contactWhatsapp: z.string().trim().refine((v) => toKenyanMsisdn(v) !== null, "Use a Kenyan number like 0712 345 678"),
   contactLocation: z.string().trim().min(2, "Where are you based?").max(80),
+  template: z.enum(TEMPLATE_IDS),
   about: z.string().trim().min(20, "Tell us a little more (at least 20 characters)").max(600),
   submit: z.boolean().default(false),
 });

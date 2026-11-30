@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminTemplate } from "@/components/admin-template";
+
 import { useMemo, useState } from "react";
 import axios from "axios";
 import { toast } from "react-hot-toast";
@@ -68,6 +70,7 @@ export const OrderClient: React.FC<OrderClientProps> = ({
 }) => {
   const params = useParams();
   const router = useRouter();
+  const { w } = useAdminTemplate();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -188,7 +191,7 @@ export const OrderClient: React.FC<OrderClientProps> = ({
     ]);
     downloadCsv(
       `orders-${rangeLabel}-${today}.csv`,
-      toCsv(["Date", "Order", "Payment", "Fulfilment", "Items", "Pairs", "Amount (KSh)", "Delivery", "Delivery fee (KSh)", "M-Pesa receipt", "Phone", "Failure reason"], rows)
+      toCsv(["Date", "Order", "Payment", "Fulfilment", "Items", w.Items, "Amount (KSh)", "Delivery", "Delivery fee (KSh)", "M-Pesa receipt", "Phone", "Failure reason"], rows)
     );
   };
 
@@ -210,7 +213,7 @@ export const OrderClient: React.FC<OrderClientProps> = ({
     downloadCsv(
       `sales-by-product-${rangeLabel}-${today}.csv`,
       toCsv(
-        ["Brand", "Product", "Size", "Pairs sold", "Revenue (KSh)"],
+        [w.Group, "Product", "Size", `${w.Items} sold`, "Revenue (KSh)"],
         [...list.map((r) => [r.brand, r.name, r.size, r.pairs, Math.round(r.revenue)]), ["Total", "", "", total.pairs, Math.round(total.revenue)]]
       )
     );

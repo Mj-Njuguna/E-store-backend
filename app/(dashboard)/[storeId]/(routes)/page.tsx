@@ -6,6 +6,7 @@ import { RangePicker } from "@/components/dashboard/range-picker";
 import { RankedBars } from "@/components/dashboard/ranked-bars";
 import { RecentOrders } from "@/components/dashboard/recent-orders";
 import { RevenueChart } from "@/components/dashboard/revenue-chart";
+import { getStoreTemplate } from "@/lib/store-template";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ interface DashboardPageProps {
 
 const DashboardPage = async ({ params, searchParams }: DashboardPageProps) => {
   const range = parseRange(searchParams?.range);
-  const data = await getDashboardData(params.storeId, range);
+  const [data, template] = await Promise.all([getDashboardData(params.storeId, range), getStoreTemplate(params.storeId)]);
 
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6 lg:p-8">
@@ -37,10 +38,10 @@ const DashboardPage = async ({ params, searchParams }: DashboardPageProps) => {
       </Panel>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Panel title="Revenue by brand" description="Each order's value split across its items">
+        <Panel title={`Revenue by ${template.words.group}`} description="Each order's value split across its items">
           <RankedBars
             rows={data.byCategory.map((c) => ({ key: c.name, ...c }))}
-            emptyText="No brand sales in this period."
+            emptyText={`No ${template.words.group} sales in this period.`}
           />
         </Panel>
         <Panel title="M-Pesa checkout outcomes" description="Every payment prompt sent in this period">

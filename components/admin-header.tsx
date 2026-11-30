@@ -8,7 +8,7 @@ import { ExternalLink, Menu, X } from "lucide-react";
 
 import StoreSwitcher from "@/components/store-switcher";
 import StoreLogo, { type StoreLogoData } from "@/components/store-logo";
-import { MainNav, PRIMARY_NAV, SETTINGS_NAV, SETUP_NAV, useIsActive } from "@/components/main-nav";
+import { MainNav, PRIMARY_NAV, SETTINGS_NAV, useIsActive, useSetupNav } from "@/components/main-nav";
 import { cn } from "@/lib/utils";
 
 export type HeaderStore = { id: string; name: string; logo: StoreLogoData };
@@ -50,6 +50,7 @@ const MobileMenu = ({ storeUrl }: { storeUrl?: string }) => {
   const [open, setOpen] = React.useState(false);
   const pathname = usePathname();
   const { base, isActive } = useIsActive();
+  const setupNav = useSetupNav();
 
   React.useEffect(() => setOpen(false), [pathname]);
 
@@ -87,7 +88,7 @@ const MobileMenu = ({ storeUrl }: { storeUrl?: string }) => {
           <nav aria-label="Store sections" className="flex-1 overflow-y-auto py-2">
             {PRIMARY_NAV.map((n) => item(n.path, n.label))}
             <p className="px-4 pb-1 pt-4 text-xs font-medium text-muted-foreground">Catalog setup</p>
-            {SETUP_NAV.map((n) => item(n.path, n.label))}
+            {setupNav.map((n) => item(n.path, n.label))}
             <div className="my-2 border-t border-border" />
             {item(SETTINGS_NAV.path, SETTINGS_NAV.label)}
           </nav>

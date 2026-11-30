@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import prismadb from "@/lib/prismadb";
 import { readiness } from "@/lib/platform";
+import { isTemplateId } from "@/lib/templates";
 
 import { OnboardingForm } from "./components/onboarding-form";
 
@@ -28,6 +29,7 @@ const OnboardingPage = async ({ params }: { params: { storeId: string } }) => {
           contactWhatsapp: store.contactWhatsapp,
           contactLocation: store.contactLocation,
           about: store.about,
+          template: isTemplateId(store.template) ? store.template : "general",
         }}
         status={(["pending", "live", "suspended"].includes(store.status) ? store.status : "pending") as "pending" | "live" | "suspended"}
         appliedAt={store.appliedAt?.toISOString() ?? null}

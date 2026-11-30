@@ -9,6 +9,7 @@ import { cn, formatKes } from "@/lib/utils"
 export const LOW_STOCK = 3;
 
 import { CellAction } from "./cell-action"
+import { capitalize, type ShopTemplate } from "@/lib/templates";
 
 export type ProductColumn = {
   id: string
@@ -32,7 +33,8 @@ export type ProductColumn = {
   isArchived: boolean;
 }
 
-export const columns: ColumnDef<ProductColumn>[] = [
+/** Columns in the shop's words: EU sizes and pairs for sneakers, sizes and pieces for clothing. */
+export const makeColumns = (template: ShopTemplate): ColumnDef<ProductColumn>[] => [
   {
     accessorKey: "name",
     header: "Product",
@@ -52,19 +54,19 @@ export const columns: ColumnDef<ProductColumn>[] = [
   },
   {
     id: "sizes",
-    header: "EU sizes in stock",
+    header: template.sizes.system === "shoe" ? "EU sizes in stock" : `${template.sizes.label}s in stock`,
     cell: ({ row }) => (
       <ul className="flex min-w-[9rem] max-w-[16rem] flex-wrap gap-1" aria-label="Sizes and stock">
         {row.original.sizes.map((s) => (
           <li
             key={s.value}
-            title={`EU ${s.value} (${s.name}): ${s.stock} in stock`}
+            title={`${template.sizes.system === "shoe" ? `EU ${s.value} (${s.name})` : s.name}: ${s.stock} in stock`}
             className={cn(
               "tabular flex items-baseline gap-1 border px-1.5 py-0.5 text-xs",
               s.stock > 0 ? "border-foreground/40" : "border-border text-muted-foreground line-through"
             )}
           >
-            <span className="font-bold">{s.value}</span>
+            <span className="font-bold">{template.sizes.system === "shoe" ? s.value : s.name}</span>
             <span className="text-muted-foreground">{s.stock}</span>
           </li>
         ))}
@@ -73,7 +75,7 @@ export const columns: ColumnDef<ProductColumn>[] = [
   },
   {
     accessorKey: "totalStock",
-    header: () => <span className="block text-right">Pairs</span>,
+    header: () => <span className="block text-right">{capitalize(template.words.items)}</span>,
     cell: ({ row }) => <span className="tabular block text-right font-medium">{row.original.totalStock}</span>,
   },
   {

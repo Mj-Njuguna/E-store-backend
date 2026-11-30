@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminTemplate } from "@/components/admin-template";
+
 import { Minus, Plus, Trash } from "lucide-react";
 import type { Size } from "@prisma/client";
 import { useFieldArray, useWatch, type Control, type UseFormRegister, type FieldErrors } from "react-hook-form";
@@ -8,11 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn, formatKes } from "@/lib/utils";
+import { compareSizes } from "@/lib/templates";
 
 export type VariantRow = { sizeId: string; stock: number; price: string };
 type FormShape = { variants: VariantRow[]; price: number };
 
-const euOrder = (a: Size, b: Size) => parseFloat(a.value) - parseFloat(b.value) || a.name.localeCompare(b.name);
+const euOrder = (a: Size, b: Size) => compareSizes(a.value, b.value) || a.name.localeCompare(b.name);
 
 /**
  * The sizes a product comes in: one row per size with how many pairs are in
@@ -32,6 +35,9 @@ export const SizeStockTable = ({
   sizes: Size[];
   disabled?: boolean;
 }) => {
+  const { template, w } = useAdminTemplate();
+  const shoe = template.sizes.system === "shoe";
+  const noun = shoe ? "size" : template.sizes.label.toLowerCase();
   const { fields, append, remove, update } = useFieldArray({ control, name: "variants" });
   const rows = useWatch({ control, name: "variants" }) ?? [];
   const basePrice = useWatch({ control, name: "price" });
@@ -46,13 +52,13 @@ export const SizeStockTable = ({
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-lg font-bold">Sizes and stock</h3>
+          <h3 className="text-lg font-bold">{shoe ? "Sizes" : `${template.sizes.label}s`} and stock</h3>
           <p className="text-sm text-muted-foreground">
-            One row per size. A size at 0 shows as sold out; leave the price empty to use the product price.
+            One row per {noun}. A {noun} at 0 shows as sold out; leave the price empty to use the product price.
           </p>
         </div>
         <p className="tabular text-sm font-medium" aria-live="polite">
-          {inStockSizes} of {rows.length} {rows.length === 1 ? "size" : "sizes"} in stock, {totalPairs} {totalPairs === 1 ? "pair" : "pairs"}
+          {inStockSizes} of {rows.length} {rows.length === 1 ? noun : `${noun}s`} in stock, {totalPairs} {totalPairs === 1 ? w.item : w.items}
         </p>
       </div>
 
@@ -86,7 +92,7 @@ export const SizeStockTable = ({
                       <SelectContent>
                         {options.map((s) => (
                           <SelectItem key={s.id} value={s.id}>
-                            EU {s.value} <span className="text-muted-foreground">({s.name})</span>
+                            {shoe ? <>EU {s.value} <span className="text-muted-foreground">({s.name})</span></> : s.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -112,7 +118,7 @@ export const SizeStockTable = ({
                         min={0}
                         step={1}
                         disabled={disabled}
-                        aria-label={`Pairs in stock, row ${index + 1}`}
+                        aria-label={`${w.Items} in stock, row ${index + 1}`}
                         className="tabular mx-1 h-9 w-16 text-center"
                         {...register(`variants.${index}.stock`, { valueAsNumber: true })}
                       />

@@ -5,6 +5,7 @@ import prismadb from "@/lib/prismadb";
 
 import { ProductsClient } from "./components/client";
 import { ProductColumn } from "./components/columns";
+import { compareSizes } from "@/lib/templates";
 
 const ProductsPage = async ({
   params
@@ -38,7 +39,7 @@ const ProductsPage = async ({
     gender: isGender(item.gender) ? GENDER_SHORT[item.gender] : "Unisex",
     sizes: item.variants
       .map((v) => ({ value: v.size.value, name: v.size.name, stock: v.stock }))
-      .sort((a, b) => parseFloat(a.value) - parseFloat(b.value)),
+      .sort((a, b) => compareSizes(a.value, b.value)),
     totalStock: item.variants.reduce((n, v) => n + v.stock, 0),
     colorId: item.colorId,
     colorName: item.color.name,

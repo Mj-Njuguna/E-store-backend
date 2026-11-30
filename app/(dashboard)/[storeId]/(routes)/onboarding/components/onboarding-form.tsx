@@ -9,10 +9,12 @@ import { Check, Circle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TemplatePicker } from "@/components/template-picker";
 import { slugify } from "@/lib/shop-address-client";
+import { TEMPLATES, type TemplateId } from "@/lib/templates";
 import { cn } from "@/lib/utils";
 
-type Values = { displayName: string; slug: string; contactWhatsapp: string; contactLocation: string; about: string };
+type Values = { displayName: string; slug: string; contactWhatsapp: string; contactLocation: string; about: string; template: TemplateId };
 
 /**
  * "Set up your shop": name, address, how shoppers reach the vendor, and what
@@ -74,8 +76,8 @@ export const OnboardingForm = ({
 
   const address = platformDomain ? `${values.slug || "your-shop"}.${platformDomain}` : `${values.slug || "your-shop"}.[platform domain]`;
   const checks = [
-    { done: readiness.categories > 0, label: "Add a brand", href: `/${params.storeId}/categories/new` },
-    { done: readiness.products > 0, label: "Add a product with sizes and stock", href: `/${params.storeId}/products/new` },
+    { done: readiness.categories > 0, label: `Add a ${TEMPLATES[values.template].words.group}`, href: `/${params.storeId}/categories/new` },
+    { done: readiness.products > 0, label: values.template === "general" ? "Add a product with stock" : "Add a product with sizes and stock", href: `/${params.storeId}/products/new` },
     { done: readiness.mpesa, label: "Connect M-Pesa so shoppers can pay", href: `/${params.storeId}/mpesa` },
   ];
 
@@ -133,14 +135,21 @@ export const OnboardingForm = ({
           </label>
         </div>
 
+        <TemplatePicker value={values.template} onChange={(template) => set({ template })} disabled={saving} />
+        {values.template !== initial.template && status !== "pending" && (
+          <p className="text-sm text-muted-foreground">
+            Shoppers will see the {TEMPLATES[values.template].name} look and words once you save. Your products and sizes stay as they are.
+          </p>
+        )}
+
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium">What you sell</span>
+          <span className="text-sm font-medium">Tell us about your shop</span>
           <textarea
             value={values.about}
             disabled={saving}
             onChange={(e) => set({ about: e.target.value })}
             rows={4}
-            placeholder="Original and thrifted sneakers, EU 36 to 45, mostly Nike and Adidas."
+            placeholder={values.template === "clothing" ? "Thrifted and new streetwear, sizes S to XXL." : values.template === "general" ? "Phone accessories and home goods." : "Original and thrifted sneakers, EU 36 to 45, mostly Nike and Adidas."}
             className="w-full resize-y border border-input bg-background p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <span className="text-xs text-muted-foreground">For the platform&apos;s review. Shoppers don&apos;t see it.</span>
@@ -173,10 +182,6 @@ export const OnboardingForm = ({
                 {c.done ? c.label : <Link href={c.href} className="underline underline-offset-4">{c.label}</Link>}
               </li>
             ))}
-            <li className="flex items-center gap-2">
-              <Circle className="h-4 w-4 text-muted-foreground" />
-              <span>Connect M-Pesa (coming next)</span>
-            </li>
           </ul>
         </div>
         {status === "live" && previewUrl && (
