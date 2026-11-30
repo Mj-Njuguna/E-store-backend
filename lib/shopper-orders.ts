@@ -1,4 +1,5 @@
 import prismadb from "@/lib/prismadb";
+import { shopperIssuerFor } from "@/lib/checkout-guard";
 import { jsonError } from "@/lib/api-response";
 import { verifyShopper } from "@/lib/shopper-auth";
 import { FULFILLMENT_LABELS, courierOf, type Fulfillment } from "@/lib/delivery";
@@ -13,8 +14,9 @@ import { FULFILLMENT_LABELS, courierOf, type Fulfillment } from "@/lib/delivery"
 export const requireShopper = async (req: Request, storeId: string) => {
   const store = await prismadb.store.findUnique({ where: { id: storeId } });
   if (!store) return { error: jsonError("Store not found", 404) } as const;
-  if (!store.shopperAuthIssuer) return { error: jsonError("Orders aren't available for this store yet", 401, "auth") } as const;
-  const shopper = await verifyShopper(req, store.shopperAuthIssuer);
+  const issuer = await shopperIssuerFor(store);
+  if (!issuer) return { error: jsonError("Orders aren't available for this store yet", 401, "auth") } as const;
+  const shopper = await verifyShopper(req, issuer);
   if (!shopper.ok) return { error: jsonError(shopper.message, shopper.status, "auth") } as const;
   return { store, userId: shopper.userId } as const;
 };

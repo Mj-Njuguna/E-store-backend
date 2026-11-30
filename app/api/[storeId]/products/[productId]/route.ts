@@ -5,7 +5,7 @@ import { isGender } from "@/lib/gender";
 import prismadb from "@/lib/prismadb";
 import { corsHeaders } from "@/lib/api-response";
 import { variantInclude, withInventory } from "@/lib/inventory";
-import { parseVariants, sizesBelongToStore, syncVariants } from "@/lib/product-input";
+import { checkProductFields, parseVariants, sizesBelongToStore, syncVariants } from "@/lib/product-input";
 
 export async function GET(
   req: Request,
@@ -164,6 +164,11 @@ export async function PATCH(
       return new NextResponse("A size in the table isn't one of this store's sizes", { status: 400 });
     }
 
+    const fields = await checkProductFields(params.storeId, body);
+    if (!fields.ok) {
+      return new NextResponse(fields.message, { status: 400 });
+    }
+
     const product = await prismadb.$transaction(async (tx) => {
       await tx.product.update({
         where: { id: params.productId },
@@ -177,7 +182,7 @@ export async function PATCH(
           isArchived,
           images: {
             deleteMany: {},
-            createMany: { data: images.map((image: { url: string }) => ({ url: image.url })) },
+            createMany: { data: fields.images },
           },
         },
       });

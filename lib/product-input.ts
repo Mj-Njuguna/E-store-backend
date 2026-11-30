@@ -65,3 +65,41 @@ export const syncVariants = async (tx: Prisma.TransactionClient, productId: stri
   }
   await tx.product.update({ where: { id: productId }, data: { sizeId: variants[0].sizeId } });
 };
+
+const isHttpsUrl = (v: unknown): v is string => typeof v === "string" && v.length <= 500 && /^https:\/\/\S+$/i.test(v);
+
+/**
+ * The rest of a product's fields, checked before saving: sensible name and
+ * price, 1 to 12 https image URLs (only `url` is kept), and a category and
+ * colour that belong to this store (never another shop's).
+ */
+export const checkProductFields = async (
+  storeId: string,
+  body: { name?: unknown; price?: unknown; images?: unknown; categoryId?: unknown; colorId?: unknown; isFeatured?: unknown; isArchived?: unknown }
+): Promise<{ ok: true; images: { url: string }[] } | { ok: false; message: string }> => {
+  if (typeof body.name !== "string" || body.name.trim().length < 1 || body.name.length > 120) {
+    return { ok: false, message: "Give the product a name of up to 120 characters" };
+  }
+  const price = Number(body.price);
+  if (!Number.isFinite(price) || price <= 0 || price > 10_000_000) {
+    return { ok: false, message: "Price must be more than 0 and at most KSh 10,000,000" };
+  }
+  if (!Array.isArray(body.images) || body.images.length < 1 || body.images.length > 12) {
+    return { ok: false, message: "Add 1 to 12 images" };
+  }
+  const urls = body.images.map((i) => (i && typeof i === "object" ? (i as { url?: unknown }).url : undefined));
+  if (!urls.every(isHttpsUrl)) return { ok: false, message: "Every image needs an https address" };
+  for (const flag of [body.isFeatured, body.isArchived]) {
+    if (flag !== undefined && typeof flag !== "boolean") return { ok: false, message: "Featured and hidden must be true or false" };
+  }
+  if (typeof body.categoryId !== "string" || typeof body.colorId !== "string") {
+    return { ok: false, message: "Choose a category and a colour" };
+  }
+  const [category, color] = await Promise.all([
+    prismadb.category.findFirst({ where: { id: body.categoryId, storeId }, select: { id: true } }),
+    prismadb.color.findFirst({ where: { id: body.colorId, storeId }, select: { id: true } }),
+  ]);
+  if (!category) return { ok: false, message: "That category isn't one of this store's" };
+  if (!color) return { ok: false, message: "That colour isn't one of this store's" };
+  return { ok: true, images: (urls as string[]).map((url) => ({ url })) };
+};

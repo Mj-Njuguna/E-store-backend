@@ -4,6 +4,7 @@ import { auth } from "@clerk/nextjs";
 
 import prismadb from "@/lib/prismadb";
 import { corsHeaders } from "@/lib/api-response";
+import { checkBillboard } from "@/lib/catalog-input";
 
 export async function GET(
   req: Request,
@@ -87,6 +88,11 @@ export async function PATCH(
     const body = await req.json();
     
     const { label, imageUrl, videoUrl = "" } = body;
+
+    const invalid = checkBillboard(body);
+    if (invalid) {
+      return new NextResponse(invalid, { status: 400 });
+    }
     
     if (!userId) {
       return new NextResponse("Unauthenticated", { status: 403 });
