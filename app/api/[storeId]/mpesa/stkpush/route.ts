@@ -1,4 +1,5 @@
-import { initiateStkPush, getCallbackUrl, MpesaAuthError } from "@/lib/mpesa";
+import { initiateStkPush, getCallbackUrl, MpesaAuthError, type MpesaConfig } from "@/lib/mpesa";
+import { MpesaNotConnectedError, mpesaConfigFor, mpesaSelect } from "@/lib/mpesa-config";
 import prismadb from "@/lib/prismadb";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
 import { verifyShopper } from "@/lib/shopper-auth";
@@ -48,10 +49,22 @@ export async function POST(
   // Who is paying: from the verified sign-in token, never from the body alone.
   const store = await prismadb.store.findUnique({
     where: { id: params.storeId },
-    select: { shopperAuthIssuer: true, maxPerOrder: true, deliveryOptions: true },
+    select: { shopperAuthIssuer: true, maxPerOrder: true, deliveryOptions: true, ...mpesaSelect },
   });
   if (!store) {
     return jsonError("Store not found", 404);
+  }
+
+  // Where the money goes: this shop's own M-Pesa. Checked before any order is created.
+  let mpesa: MpesaConfig;
+  try {
+    mpesa = mpesaConfigFor(store);
+  } catch (error) {
+    if (error instanceof MpesaNotConnectedError) {
+      return jsonError("This shop can't take M-Pesa payments yet. Try again later.", 409, "mpesa_setup");
+    }
+    console.error("[MPESA_STKPUSH] config", error);
+    return jsonError("Payments are unavailable right now. Try again later.", 503, "mpesa_setup");
   }
 
   let userId: string;
@@ -230,7 +243,7 @@ export async function POST(
 
   let stk: Awaited<ReturnType<typeof initiateStkPush>>;
   try {
-    stk = await initiateStkPush({ phone, amount, callbackUrl: getCallbackUrl(req, params.storeId) });
+    stk = await initiateStkPush({ config: mpesa, phone, amount, callbackUrl: getCallbackUrl(req, params.storeId) });
   } catch (error) {
     console.error("[MPESA_STKPUSH] daraja", error);
     const isAuth = error instanceof MpesaAuthError;

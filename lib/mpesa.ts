@@ -1,9 +1,24 @@
 import { timingSafeEqual } from "crypto";
 
-const DARAJA_BASE_URL =
-  process.env.MPESA_ENV === "production"
-    ? "https://api.safaricom.co.ke"
-    : "https://sandbox.safaricom.co.ke";
+/**
+ * One shop's Daraja settings. Each shop pays into its own paybill or till
+ * (see lib/mpesa-config.ts for where these come from).
+ */
+export type MpesaConfig = {
+  baseUrl: string;
+  consumerKey: string;
+  consumerSecret: string;
+  passkey: string;
+  /** BusinessShortCode: the paybill, or a till's store (head office) number. */
+  shortCode: string;
+  /** Who receives the money: the paybill again, or the till number. */
+  partyB: string;
+  transactionType: "CustomerPayBillOnline" | "CustomerBuyGoodsOnline";
+  accountReference: string;
+};
+
+export const darajaBaseUrl = (env: string) =>
+  env === "production" ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke";
 
 /**
  * Daraja does not sign callbacks, so the callback URL carries a secret path
@@ -34,15 +49,14 @@ export class MpesaAuthError extends Error {
   }
 }
 
-export const getMpesaAccessToken = async (): Promise<string> => {
-  const { MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET } = process.env;
-  if (!MPESA_CONSUMER_KEY || !MPESA_CONSUMER_SECRET) {
-    throw new MpesaAuthError("MPESA_CONSUMER_KEY / MPESA_CONSUMER_SECRET are not set");
+export const getMpesaAccessToken = async (cfg: MpesaConfig): Promise<string> => {
+  if (!cfg.consumerKey || !cfg.consumerSecret) {
+    throw new MpesaAuthError("The M-Pesa consumer key / secret are not set");
   }
 
-  const auth = Buffer.from(`${MPESA_CONSUMER_KEY}:${MPESA_CONSUMER_SECRET}`).toString("base64");
+  const auth = Buffer.from(`${cfg.consumerKey}:${cfg.consumerSecret}`).toString("base64");
   const res = await fetch(
-    `${DARAJA_BASE_URL}/oauth/v1/generate?grant_type=client_credentials`,
+    `${cfg.baseUrl}/oauth/v1/generate?grant_type=client_credentials`,
     { headers: { Authorization: `Basic ${auth}` }, cache: "no-store" }
   );
 
@@ -58,17 +72,16 @@ export const getMpesaAccessToken = async (): Promise<string> => {
 };
 
 /** Daraja timestamp (YYYYMMDDHHmmss) and the password derived from it. */
-const getStkCredentials = () => {
-  const { MPESA_BUSINESS_SHORT_CODE, MPESA_PASSKEY } = process.env;
+const getStkCredentials = (cfg: MpesaConfig) => {
   const timestamp = new Date()
     .toISOString()
     .replace(/[-T:.Z]/g, "")
     .slice(0, 14);
   const password = Buffer.from(
-    `${MPESA_BUSINESS_SHORT_CODE}${MPESA_PASSKEY}${timestamp}`
+    `${cfg.shortCode}${cfg.passkey}${timestamp}`
   ).toString("base64");
 
-  return { shortCode: MPESA_BUSINESS_SHORT_CODE, timestamp, password };
+  return { shortCode: cfg.shortCode, timestamp, password };
 };
 
 export type StkPushResult =
@@ -76,18 +89,20 @@ export type StkPushResult =
   | { ok: false; message: string };
 
 export const initiateStkPush = async ({
+  config,
   phone,
   amount,
   callbackUrl,
 }: {
+  config: MpesaConfig;
   phone: string;
   amount: number;
   callbackUrl: string;
 }): Promise<StkPushResult> => {
-  const token = await getMpesaAccessToken();
-  const { shortCode, timestamp, password } = getStkCredentials();
+  const token = await getMpesaAccessToken(config);
+  const { shortCode, timestamp, password } = getStkCredentials(config);
 
-  const res = await fetch(`${DARAJA_BASE_URL}/mpesa/stkpush/v1/processrequest`, {
+  const res = await fetch(`${config.baseUrl}/mpesa/stkpush/v1/processrequest`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -97,13 +112,13 @@ export const initiateStkPush = async ({
       BusinessShortCode: shortCode,
       Password: password,
       Timestamp: timestamp,
-      TransactionType: "CustomerPayBillOnline",
+      TransactionType: config.transactionType,
       Amount: amount,
       PartyA: phone,
-      PartyB: shortCode,
+      PartyB: config.partyB,
       PhoneNumber: phone,
       CallBackURL: callbackUrl,
-      AccountReference: "E-Shop",
+      AccountReference: config.accountReference,
       TransactionDesc: "Order payment",
     }),
     cache: "no-store",
@@ -130,11 +145,11 @@ export type StkQueryResult =
  * Ask Daraja directly for the outcome of an STK push. Used as a fallback
  * when the callback has not arrived (e.g. callback URL unreachable).
  */
-export const queryStkPush = async (checkoutRequestId: string): Promise<StkQueryResult> => {
-  const token = await getMpesaAccessToken();
-  const { shortCode, timestamp, password } = getStkCredentials();
+export const queryStkPush = async (config: MpesaConfig, checkoutRequestId: string): Promise<StkQueryResult> => {
+  const token = await getMpesaAccessToken(config);
+  const { shortCode, timestamp, password } = getStkCredentials(config);
 
-  const res = await fetch(`${DARAJA_BASE_URL}/mpesa/stkpushquery/v1/query`, {
+  const res = await fetch(`${config.baseUrl}/mpesa/stkpushquery/v1/query`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,

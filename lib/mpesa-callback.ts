@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prismadb from "@/lib/prismadb";
 import { isValidCallbackToken, queryStkPush } from "@/lib/mpesa";
+import { mpesaConfigFor, mpesaSelect } from "@/lib/mpesa-config";
 import { markOrderFailed, markOrderPaid } from "@/lib/orders";
 
 const ok = () => NextResponse.json({ ResultCode: 0, ResultDesc: "Accepted" });
@@ -38,7 +39,9 @@ export const handleMpesaCallback = async (
     // A "failed" order is still checked: Daraja may confirm a late payment.
     if (!order || order.paymentStatus === "completed") return ok();
 
-    const verified = await queryStkPush(checkoutRequestId);
+    const store = await prismadb.store.findUnique({ where: { id: storeId }, select: mpesaSelect });
+    if (!store) return ok();
+    const verified = await queryStkPush(mpesaConfigFor(store), checkoutRequestId);
 
     if (verified.state === "failed") {
       await markOrderFailed(checkoutRequestId, verified.message);

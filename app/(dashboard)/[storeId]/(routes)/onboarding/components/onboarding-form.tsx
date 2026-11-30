@@ -32,7 +32,7 @@ export const OnboardingForm = ({
   status: "pending" | "live" | "suspended";
   appliedAt: string | null;
   reviewNote: string;
-  readiness: { products: number; categories: number };
+  readiness: { products: number; categories: number; mpesa: boolean };
   platformDomain: string;
   previewUrl: string;
 }) => {
@@ -76,6 +76,7 @@ export const OnboardingForm = ({
   const checks = [
     { done: readiness.categories > 0, label: "Add a brand", href: `/${params.storeId}/categories/new` },
     { done: readiness.products > 0, label: "Add a product with sizes and stock", href: `/${params.storeId}/products/new` },
+    { done: readiness.mpesa, label: "Connect M-Pesa so shoppers can pay", href: `/${params.storeId}/mpesa` },
   ];
 
   return (

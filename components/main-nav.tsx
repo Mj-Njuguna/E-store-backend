@@ -26,6 +26,7 @@ export const SETUP_NAV: NavItem[] = [
   { path: "/sizes", label: "Sizes", description: "Size chart for your pairs" },
   { path: "/colors", label: "Colours", description: "Colour names and swatches" },
   { path: "/billboards", label: "Billboards", description: "Banner images for brand pages" },
+  { path: "/mpesa", label: "M-Pesa", description: "Where shoppers' payments go" },
   { path: "/delivery", label: "Delivery", description: "How pairs get to shoppers, and what it costs" },
   { path: "/policies", label: "Contact and policies", description: "Footer contact details and Help pages" },
 ];

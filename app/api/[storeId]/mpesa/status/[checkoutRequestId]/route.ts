@@ -1,5 +1,6 @@
 import prismadb from "@/lib/prismadb";
 import { queryStkPush } from "@/lib/mpesa";
+import { mpesaConfigFor, mpesaSelect } from "@/lib/mpesa-config";
 import { markOrderFailed, markOrderPaid } from "@/lib/orders";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
 
@@ -49,7 +50,9 @@ export async function GET(
     ) {
       await prismadb.order.update({ where: { id: order.id }, data: { updatedAt: new Date() } });
       try {
-        const result = await queryStkPush(params.checkoutRequestId);
+        const store = await prismadb.store.findUnique({ where: { id: params.storeId }, select: mpesaSelect });
+        if (!store) return jsonOk({ status: "pending", message: "" });
+        const result = await queryStkPush(mpesaConfigFor(store), params.checkoutRequestId);
 
         if (result.state === "completed") {
           // Daraja's query has no receipt number; it arrives later with the callback.

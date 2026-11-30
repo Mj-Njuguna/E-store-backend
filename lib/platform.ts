@@ -3,6 +3,7 @@ import * as z from "zod";
 import prismadb from "@/lib/prismadb";
 import { isValidSlug } from "@/lib/shop-address";
 import { toKenyanMsisdn } from "@/lib/policies";
+import { hasOwnMpesa, mpesaSelect } from "@/lib/mpesa-config";
 
 /** Whether this signed-in user runs the platform (approves and suspends shops). */
 export const isPlatformAdmin = async (userId: string | null | undefined) =>
@@ -28,9 +29,12 @@ export type OnboardingInput = z.infer<typeof onboardingSchema>;
 
 /** What's still missing before a shop can be approved (shown to vendor and platform). */
 export const readiness = async (storeId: string) => {
-  const [products, categories] = await Promise.all([
+  const [products, categories, store] = await Promise.all([
     prismadb.product.count({ where: { storeId, isArchived: false } }),
     prismadb.category.count({ where: { storeId } }),
+    prismadb.store.findUnique({ where: { id: storeId }, select: mpesaSelect }),
   ]);
-  return { products, categories, ready: products > 0 && categories > 0 };
+  // M-Pesa is shown as a step but doesn't block approval: checkout refuses until it's connected.
+  const mpesa = Boolean(store && (hasOwnMpesa(store) || store.mpesaUsePlatform));
+  return { products, categories, mpesa, ready: products > 0 && categories > 0 };
 };
