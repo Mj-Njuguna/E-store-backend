@@ -5,7 +5,7 @@ import { AdminHeader } from "@/components/admin-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import prismadb from "@/lib/prismadb";
 import { toLogo } from "@/lib/storefront-settings";
-import { isPlatformAdmin } from "@/lib/platform";
+import { canAddShop, isPlatformAdmin } from "@/lib/platform";
 import Link from "next/link";
 
 /** Admin header for the store being edited (`storeId`). */
@@ -19,7 +19,7 @@ const Navbar = async ({ storeId }: { storeId?: string }) => {
   const stores = await prismadb.store.findMany({
     where: { userId },
     select: {
-      id: true, name: true, displayName: true, storefrontUrl: true, logoUrl: true, faviconUrl: true, logoStyle: true, logoMonogram: true,
+      id: true, name: true, displayName: true, status: true, storefrontUrl: true, logoUrl: true, faviconUrl: true, logoStyle: true, logoMonogram: true,
       logoSize: true, logoTrim: true, logoKnockout: true, logoFooter: true, logoDarkUrl: true,
     },
     orderBy: { createdAt: "asc" },
@@ -35,6 +35,7 @@ const Navbar = async ({ storeId }: { storeId?: string }) => {
     <AdminHeader
       stores={stores.map((s) => ({ id: s.id, name: s.displayName || s.name, logo: toLogo(s) }))}
       storeUrl={storeUrl}
+      canAddShop={canAddShop(stores.map((s) => s.status), platformAdmin)}
       actions={
         <>
           {platformAdmin && (

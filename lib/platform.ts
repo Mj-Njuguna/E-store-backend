@@ -11,6 +11,16 @@ export const isPlatformAdmin = async (userId: string | null | undefined) =>
 
 export type ShopStatus = "pending" | "live" | "suspended";
 
+/**
+ * A vendor may open another shop only once every shop they have is approved
+ * (live): no stacking up pending applications, no new shop while one is
+ * suspended. Their first shop is always allowed. Platform admins aren't limited.
+ */
+export const canAddShop = (statuses: string[], platformAdmin: boolean) =>
+  platformAdmin || statuses.every((s) => s === "live");
+
+export const CANNOT_ADD_SHOP = "You can open another shop once your current shop is approved.";
+
 /** The vendor's "Set up your shop" form. `submit` sends it for approval. */
 export const onboardingSchema = z.object({
   displayName: z.string().trim().min(2, "Name your shop").max(60),

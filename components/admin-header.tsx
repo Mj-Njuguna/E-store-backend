@@ -16,6 +16,8 @@ export type HeaderStore = { id: string; name: string; logo: StoreLogoData };
 interface AdminHeaderProps {
   stores: HeaderStore[];
   storeUrl?: string;
+  /** Whether this user may open another shop (see canAddShop). */
+  canAddShop: boolean;
   /** Theme toggle and user menu, rendered on the right. */
   actions: React.ReactNode;
 }
@@ -105,7 +107,7 @@ const MobileMenu = ({ storeUrl }: { storeUrl?: string }) => {
  * wide) with the store switcher, sections with a box-orange active bar, and
  * View store, theme and account on the right.
  */
-export function AdminHeader({ stores, storeUrl, actions }: AdminHeaderProps) {
+export function AdminHeader({ stores, storeUrl, canAddShop, actions }: AdminHeaderProps) {
   const params = useParams();
   const current = stores.find((s) => s.id === params.storeId);
 
@@ -116,7 +118,10 @@ export function AdminHeader({ stores, storeUrl, actions }: AdminHeaderProps) {
         <Link href={`/${params.storeId}`} className="flex items-center" aria-label={`${current?.name ?? "Store"} overview`}>
           <StoreMark store={current} />
         </Link>
-        <StoreSwitcher items={stores} className="hidden w-[180px] sm:flex" />
+        {/* Hidden for a vendor with one shop who can't add another yet: nothing to switch to. */}
+        {(stores.length > 1 || canAddShop) && (
+          <StoreSwitcher items={stores} canAddShop={canAddShop} className="hidden w-[180px] sm:flex" />
+        )}
         <MainNav className="ml-4 hidden self-stretch lg:flex" />
         <div className="ml-auto flex items-center gap-2">
           <ViewStoreLink storeUrl={storeUrl} className="hidden md:inline-flex" />
