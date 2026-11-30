@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import prismadb from '@/lib/prismadb';
 import { corsHeaders } from "@/lib/api-response";
 import { auth } from '@clerk/nextjs';
+import { checkColor } from "@/lib/catalog-input";
  
 export async function POST(
   req: Request,
@@ -14,6 +15,11 @@ export async function POST(
     const body = await req.json();
 
     const { name, value } = body;
+
+    const invalid = checkColor(body);
+    if (invalid) {
+      return new NextResponse(invalid, { status: 400 });
+    }
 
     if (!userId) {
       return new NextResponse("Unauthenticated", { status: 403 });

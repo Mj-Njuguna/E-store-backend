@@ -5,7 +5,7 @@ import prismadb from '@/lib/prismadb';
 import { corsHeaders } from "@/lib/api-response";
 import { isGender, isShopGender, matchesGender } from "@/lib/gender";
 import { variantInclude, withInventory } from "@/lib/inventory";
-import { parseVariants, sizesBelongToStore } from "@/lib/product-input";
+import { checkProductFields, parseVariants, sizesBelongToStore } from "@/lib/product-input";
 
 export async function POST(
   req: Request,
@@ -71,6 +71,11 @@ export async function POST(
       return new NextResponse("A size in the table isn't one of this store's sizes", { status: 400 });
     }
 
+    const fields = await checkProductFields(params.storeId, body);
+    if (!fields.ok) {
+      return new NextResponse(fields.message, { status: 400 });
+    }
+
     const { variants } = variantsInput;
     const product = await prismadb.product.create({
       data: {
@@ -89,11 +94,7 @@ export async function POST(
           },
         },
         images: {
-          createMany: {
-            data: [
-              ...images.map((image: { url: string }) => image),
-            ],
-          },
+          createMany: { data: fields.images },
         },
       },
     });

@@ -4,6 +4,7 @@ import prismadb from "@/lib/prismadb";
 import { sizeLabel, templateFor } from "@/lib/templates";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
 import { verifyShopper } from "@/lib/shopper-auth";
+import { PROMPT_LIMITS, promptLimitHit, shopperIssuerFor } from "@/lib/checkout-guard";
 import { effectivePrice, heldByVariant } from "@/lib/inventory";
 import { checkoutDeliverySchema, parseDeliveryOptions, type DeliveryOption } from "@/lib/delivery";
 import { Prisma } from "@prisma/client";
@@ -50,10 +51,15 @@ export async function POST(
   // Who is paying: from the verified sign-in token, never from the body alone.
   const store = await prismadb.store.findUnique({
     where: { id: params.storeId },
-    select: { shopperAuthIssuer: true, maxPerOrder: true, deliveryOptions: true, template: true, ...mpesaSelect },
+    select: { status: true, shopperAuthIssuer: true, maxPerOrder: true, deliveryOptions: true, template: true, ...mpesaSelect },
   });
   if (!store) {
     return jsonError("Store not found", 404);
+  }
+  // Only live shops take money: pending and suspended shops are hidden from
+  // shoppers, and their ID must not be usable to start a payment either.
+  if (store.status !== "live") {
+    return jsonError("This shop isn't taking orders right now.", 403, "shop_closed");
   }
 
   const template = templateFor(store.template);
@@ -71,25 +77,31 @@ export async function POST(
     return jsonError("Payments are unavailable right now. Try again later.", 503, "mpesa_setup");
   }
 
-  let userId: string;
-  if (store.shopperAuthIssuer) {
-    const shopper = await verifyShopper(req, store.shopperAuthIssuer);
-    if (!shopper.ok) {
-      return jsonError(shopper.message, shopper.status, "auth");
-    }
-    if (claimedUserId && claimedUserId !== shopper.userId) {
-      return jsonError("Sign in again to pay.", 403, "auth");
-    }
-    userId = shopper.userId;
-  } else {
-    if (typeof claimedUserId !== "string" || !claimedUserId) {
-      return jsonError("Sign in to pay.", 401, "auth");
-    }
-    userId = claimedUserId;
+  // The buyer is always the verified token's user, never a body field.
+  const issuer = await shopperIssuerFor(store);
+  if (!issuer) {
+    console.error("[MPESA_STKPUSH] no shopper issuer configured for", params.storeId);
+    return jsonError("Payments are unavailable right now. Try again later.", 503, "auth_setup");
   }
+  const shopper = await verifyShopper(req, issuer);
+  if (!shopper.ok) {
+    return jsonError(shopper.message, shopper.status, "auth");
+  }
+  if (claimedUserId && claimedUserId !== shopper.userId) {
+    return jsonError("Sign in again to pay.", 403, "auth");
+  }
+  const userId = shopper.userId;
 
   if (!/^2547\d{8}$|^2541\d{8}$/.test(String(phone))) {
     return jsonError("Phone must be in the format 2547XXXXXXXX", 400);
+  }
+
+  if (await promptLimitHit(params.storeId, String(phone), userId)) {
+    return jsonError(
+      `Too many payment prompts for this number. Wait ${PROMPT_LIMITS.WINDOW_MINUTES} minutes and try again.`,
+      429,
+      "rate_limited"
+    );
   }
 
   // Lines as sent: { variantId, quantity } (one size of a product), or the
