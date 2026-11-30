@@ -9,67 +9,78 @@ datasource db {
 }
 
 model Store {
-  id                  String      @id @default(uuid())
-  name                String
+  id                     String      @id @default(uuid())
+  name                   String
   // Shop address on the platform: <slug>.<platform domain>. Lowercase letters, digits, hyphens.
-  slug                String?     @unique
+  slug                   String?     @unique
   // The vendor's own domain (e.g. kicksbyjoy.co.ke), optional.
-  customDomain        String?     @unique
+  customDomain           String?     @unique
   // pending (waiting for platform approval) | live | suspended
-  status              String      @default("pending")
+  status                 String      @default("pending")
   // Onboarding: what the vendor sells (for review), when they applied, and the platform's decision.
-  about               String      @default("")
-  appliedAt           DateTime?
-  reviewedAt          DateTime?
-  reviewNote          String      @default("")
-  userId              String
-  billboards          Billboard[] @relation("StoreToBillboard")
-  categories          Category[]  @relation("StoreToCategory")
-  products            Product[]   @relation("StoreToProduct")
-  sizes               Size[]      @relation("StoreToSize")
-  colors              Color[]     @relation("StoreToColor")
-  orders              Order[]     @relation("StoreToOrder")
+  about                  String      @default("")
+  appliedAt              DateTime?
+  reviewedAt             DateTime?
+  reviewNote             String      @default("")
+  // M-Pesa (Daraja) for this shop. Secrets are AES-GCM encrypted (lib/secrets.ts); never sent to the browser.
+  mpesaType              String      @default("paybill") // paybill | till
+  mpesaEnv               String      @default("sandbox") // sandbox | production
+  mpesaShortcode         String      @default("") // paybill number, or the store/head-office number for a till
+  mpesaTill              String      @default("") // till number (Buy Goods); empty for paybill
+  mpesaConsumerKeyEnc    String      @default("")
+  mpesaConsumerSecretEnc String      @default("")
+  mpesaPasskeyEnc        String      @default("")
+  mpesaVerifiedAt        DateTime?
+  // Use the platform's own M-Pesa settings (environment variables). Only the original store.
+  mpesaUsePlatform       Boolean     @default(false)
+  userId                 String
+  billboards             Billboard[] @relation("StoreToBillboard")
+  categories             Category[]  @relation("StoreToCategory")
+  products               Product[]   @relation("StoreToProduct")
+  sizes                  Size[]      @relation("StoreToSize")
+  colors                 Color[]     @relation("StoreToColor")
+  orders                 Order[]     @relation("StoreToOrder")
   // Storefront settings (edited in admin Settings, served by /api/[storeId]/storefront)
-  displayName         String      @default("")
-  storefrontUrl       String      @default("") // public shop address, shown as "View store" in the admin
-  shopperAuthIssuer   String      @default("") // Clerk issuer the storefront's shoppers sign in with; checkout tokens must come from it
-  logoUrl             String      @default("")
-  faviconUrl          String      @default("")
-  logoStyle           String      @default("box") // box | wordmark | monogram | symbol | image
-  logoMonogram        String      @default("") // 1-3 letters; empty = initials of the shop name
-  logoSize            String      @default("md") // sm | md | lg
-  logoTrim            Boolean     @default(true) // crop empty edges off uploaded logos
-  logoKnockout        Boolean     @default(false) // make a flat background transparent
-  logoFooter          String      @default("same") // same | white | custom (logoDarkUrl)
-  logoDarkUrl         String      @default("")
-  heroTitle           String      @default("")
-  heroText            String      @default("")
-  homeSections        String      @default("size,brands,pay") // ordered, enabled only: size | brands | pay
-  defaultSort         String      @default("featured") // featured | newest | price-asc | price-desc
-  pageSize            Int         @default(12) // 8 | 12 | 16 | 24
-  showSoldOut         Boolean     @default(false)
-  maxPerOrder         Int         @default(2) // most pairs of one size a buyer can take in one order
+  displayName            String      @default("")
+  storefrontUrl          String      @default("") // public shop address, shown as "View store" in the admin
+  shopperAuthIssuer      String      @default("") // Clerk issuer the storefront's shoppers sign in with; checkout tokens must come from it
+  logoUrl                String      @default("")
+  faviconUrl             String      @default("")
+  logoStyle              String      @default("box") // box | wordmark | monogram | symbol | image
+  logoMonogram           String      @default("") // 1-3 letters; empty = initials of the shop name
+  logoSize               String      @default("md") // sm | md | lg
+  logoTrim               Boolean     @default(true) // crop empty edges off uploaded logos
+  logoKnockout           Boolean     @default(false) // make a flat background transparent
+  logoFooter             String      @default("same") // same | white | custom (logoDarkUrl)
+  logoDarkUrl            String      @default("")
+  heroTitle              String      @default("")
+  heroText               String      @default("")
+  homeSections           String      @default("size,brands,pay") // ordered, enabled only: size | brands | pay
+  defaultSort            String      @default("featured") // featured | newest | price-asc | price-desc
+  pageSize               Int         @default(12) // 8 | 12 | 16 | 24
+  showSoldOut            Boolean     @default(false)
+  maxPerOrder            Int         @default(2) // most pairs of one size a buyer can take in one order
   // How shoppers reach the store (footer, Help pages). Empty = not shown.
-  contactWhatsapp     String      @default("")
-  contactHours        String      @default("")
-  contactPhone        String      @default("")
-  contactEmail        String      @default("")
-  contactInstagram    String      @default("")
-  contactTiktok       String      @default("")
-  contactLocation     String      @default("")
+  contactWhatsapp        String      @default("")
+  contactHours           String      @default("")
+  contactPhone           String      @default("")
+  contactEmail           String      @default("")
+  contactInstagram       String      @default("")
+  contactTiktok          String      @default("")
+  contactLocation        String      @default("")
   // Help pages written by the owner (light markdown). Empty = page hidden.
-  policyDelivery      String      @default("") @db.Text
-  policyReturns       String      @default("") @db.Text
-  policyPrivacy       String      @default("") @db.Text
-  policyTerms         String      @default("") @db.Text
-  policiesUpdatedAt   DateTime?
+  policyDelivery         String      @default("") @db.Text
+  policyReturns          String      @default("") @db.Text
+  policyPrivacy          String      @default("") @db.Text
+  policyTerms            String      @default("") @db.Text
+  policiesUpdatedAt      DateTime?
   // Delivery options shown at checkout: JSON list (see lib/delivery.ts). Empty = no delivery step.
-  deliveryOptions     String      @default("[]") @db.Text
-  announcementEnabled Boolean     @default(false)
-  announcementText    String      @default("")
-  announcementLink    String      @default("")
-  createdAt           DateTime    @default(now())
-  updatedAt           DateTime    @updatedAt
+  deliveryOptions        String      @default("[]") @db.Text
+  announcementEnabled    Boolean     @default(false)
+  announcementText       String      @default("")
+  announcementLink       String      @default("")
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
 }
 
 model Billboard {
