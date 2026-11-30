@@ -38,7 +38,7 @@ export const StoreModal = () => {
       // New shops start with setup, then go to the platform for approval.
       window.location.assign(`/${response.data.id}/onboarding`);
     } catch (error) {
-      toast.error('Something went wrong');
+      toast.error((error as any)?.response?.data?.message ?? 'Something went wrong');
     } finally {
       setLoading(false);
     }
