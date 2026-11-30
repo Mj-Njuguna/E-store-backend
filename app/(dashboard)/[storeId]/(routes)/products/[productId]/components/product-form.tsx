@@ -1,5 +1,7 @@
 "use client"
 
+import { useAdminTemplate } from "@/components/admin-template";
+
 import * as z from "zod"
 import axios from "axios"
 import { useState } from "react"
@@ -77,6 +79,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
 }) => {
   const params = useParams();
   const router = useRouter();
+  const { template, w } = useAdminTemplate();
 
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -224,11 +227,11 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               name="categoryId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Category</FormLabel>
+                  <FormLabel>{w.Group}</FormLabel>
                   <Select disabled={loading} onValueChange={field.onChange} value={field.value} defaultValue={field.value}>
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue defaultValue={field.value} placeholder="Select a category" />
+                        <SelectValue defaultValue={field.value} placeholder={`Select a ${w.group}`} />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -241,29 +244,31 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 </FormItem>
               )}
             />
-            <FormField
-              control={form.control}
-              name="gender"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Who it&apos;s for</FormLabel>
-                  <Select disabled={loading} onValueChange={(value) => isGender(value) && field.onChange(value)} value={field.value} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue defaultValue={field.value} placeholder="Select who it's for" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {GENDERS.map((gender) => (
-                        <SelectItem key={gender} value={gender}>{GENDER_LABELS[gender]}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormDescription>Sets where the pair is listed on the storefront: under Male, Female or Kids. Unisex pairs show under Male and Female.</FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            {template.audience && (
+              <FormField
+                control={form.control}
+                name="gender"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Who it&apos;s for</FormLabel>
+                    <Select disabled={loading} onValueChange={(value) => isGender(value) && field.onChange(value)} value={field.value} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue defaultValue={field.value} placeholder="Select who it's for" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {GENDERS.map((gender) => (
+                          <SelectItem key={gender} value={gender}>{GENDER_LABELS[gender]}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>Sets where the {w.item} is listed on the storefront: under Male, Female or Kids. Unisex {w.items} show under Male and Female.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
             <FormField
               control={form.control}
               name="colorId"

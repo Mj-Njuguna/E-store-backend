@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 
+import { useAdminTemplate } from "@/components/admin-template";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -21,15 +22,20 @@ export const PRIMARY_NAV: NavItem[] = [
   { path: "/products", label: "Products" },
 ];
 
-export const SETUP_NAV: NavItem[] = [
-  { path: "/categories", label: "Brands", description: "What shoppers browse by" },
-  { path: "/sizes", label: "Sizes", description: "Size chart for your pairs" },
-  { path: "/colors", label: "Colours", description: "Colour names and swatches" },
-  { path: "/billboards", label: "Billboards", description: "Banner images for brand pages" },
-  { path: "/mpesa", label: "M-Pesa", description: "Where shoppers' payments go" },
-  { path: "/delivery", label: "Delivery", description: "How pairs get to shoppers, and what it costs" },
-  { path: "/policies", label: "Contact and policies", description: "Footer contact details and Help pages" },
-];
+/** Setup pages, named in the shop's own words ("Brands" for sneakers, "Categories" for clothing). */
+export const useSetupNav = (): NavItem[] => {
+  const { template, w } = useAdminTemplate();
+  const sizes = template.sizes.system === "shoe" ? "Sizes" : `${template.sizes.label}s`;
+  return [
+    { path: "/categories", label: w.Groups, description: "What shoppers browse by" },
+    { path: "/sizes", label: sizes, description: `${sizes} your ${w.items} come in` },
+    { path: "/colors", label: "Colours", description: "Colour names and swatches" },
+    { path: "/billboards", label: "Billboards", description: `Banner images for ${w.group} pages` },
+    { path: "/mpesa", label: "M-Pesa", description: "Where shoppers' payments go" },
+    { path: "/delivery", label: "Delivery", description: `How ${w.items} get to shoppers, and what it costs` },
+    { path: "/policies", label: "Contact and policies", description: "Footer contact details and Help pages" },
+  ];
+};
 
 export const SETTINGS_NAV: NavItem = { path: "/settings", label: "Settings" };
 
@@ -57,7 +63,8 @@ const linkClass = (active: boolean) =>
 /** Desktop navigation: primary links, a Catalog setup menu, then Settings. */
 export function MainNav({ className }: { className?: string }) {
   const { base, isActive } = useIsActive();
-  const setupActive = SETUP_NAV.some((item) => isActive(item.path));
+  const setupNav = useSetupNav();
+  const setupActive = setupNav.some((item) => isActive(item.path));
 
   return (
     <nav aria-label="Store sections" className={cn("flex items-stretch", className)}>
@@ -78,7 +85,7 @@ export function MainNav({ className }: { className?: string }) {
           <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64 p-1">
-          {SETUP_NAV.map((item) => (
+          {setupNav.map((item) => (
             <DropdownMenuItem key={item.path} asChild className="cursor-pointer">
               <Link
                 href={`${base}${item.path}`}

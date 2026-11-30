@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminTemplate } from "@/components/admin-template";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -12,18 +14,19 @@ import { BillboardColumn } from "./columns";
 /** The banners themselves, at their real 3:1 shape, and which brands use each. */
 export const BillboardClient = ({ data }: { data: BillboardColumn[] }) => {
   const params = useParams();
+  const { w } = useAdminTemplate();
   const base = `/${params.storeId}/billboards`;
 
   return (
     <>
       <SetupHeader
         title="Billboards"
-        description="Banners at the top of brand pages: an image, and an optional short video. Each brand uses one."
+        description={`Banners at the top of ${w.group} pages: an image, and an optional short video. Each ${w.group} uses one.`}
         addLabel="Add billboard"
         addHref={`${base}/new`}
       />
       {data.length === 0 ? (
-        <p className="border border-dashed border-border p-8 text-center text-muted-foreground">No billboards yet. Every brand needs one.</p>
+        <p className="border border-dashed border-border p-8 text-center text-muted-foreground">No billboards yet. Every {w.group} needs one.</p>
       ) : (
         <ul className="grid gap-5 md:grid-cols-2">
           {data.map((b) => (

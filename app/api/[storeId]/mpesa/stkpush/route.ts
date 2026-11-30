@@ -1,6 +1,7 @@
 import { initiateStkPush, getCallbackUrl, MpesaAuthError, type MpesaConfig } from "@/lib/mpesa";
 import { MpesaNotConnectedError, mpesaConfigFor, mpesaSelect } from "@/lib/mpesa-config";
 import prismadb from "@/lib/prismadb";
+import { sizeLabel, templateFor } from "@/lib/templates";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/api-response";
 import { verifyShopper } from "@/lib/shopper-auth";
 import { effectivePrice, heldByVariant } from "@/lib/inventory";
@@ -49,11 +50,14 @@ export async function POST(
   // Who is paying: from the verified sign-in token, never from the body alone.
   const store = await prismadb.store.findUnique({
     where: { id: params.storeId },
-    select: { shopperAuthIssuer: true, maxPerOrder: true, deliveryOptions: true, ...mpesaSelect },
+    select: { shopperAuthIssuer: true, maxPerOrder: true, deliveryOptions: true, template: true, ...mpesaSelect },
   });
   if (!store) {
     return jsonError("Store not found", 404);
   }
+
+  const template = templateFor(store.template);
+  const { item, items: itemsWord } = template.words;
 
   // Where the money goes: this shop's own M-Pesa. Checked before any order is created.
   let mpesa: MpesaConfig;
@@ -113,7 +117,7 @@ export async function POST(
   for (const item of items) {
     const quantity = item?.quantity === undefined ? 1 : Number(item.quantity);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
-      return jsonError("Choose how many pairs you want, from 1 up.", 400);
+      return jsonError(`Choose how many ${itemsWord} you want, from 1 up.`, 400);
     }
     const variantId = typeof item?.variantId === "string" ? item.variantId : undefined;
     const productId = typeof item?.id === "string" ? item.id : undefined;
@@ -151,7 +155,7 @@ export async function POST(
             const ofProduct = variants.filter((v) => v.productId === line.productId);
             variant = ofProduct.find((v) => v.sizeId === v.product.sizeId) ?? (ofProduct.length === 1 ? ofProduct[0] : undefined);
           }
-          if (!variant) throw new CheckoutError("A pair in your bag is no longer available. Remove it and try again.", 409);
+          if (!variant) throw new CheckoutError(`A${/^[aeiou]/.test(item) ? "n" : ""} ${item} in your bag is no longer available. Remove it and try again.`, 409);
           quantities.set(variant.id, (quantities.get(variant.id) ?? 0) + line.quantity);
         }
 
@@ -160,10 +164,10 @@ export async function POST(
         const orderLines: { productId: string; variantId: string; quantity: number; price: Prisma.Decimal; sizeLabel: string }[] = [];
         for (const [variantId, quantity] of Array.from(quantities.entries())) {
           const variant = variants.find((v) => v.id === variantId)!;
-          const label = `${variant.product.name}, ${variant.size ? `EU ${variant.size.value}` : "this size"}`;
+          const label = `${variant.product.name}, ${sizeLabel(variant.size, template.sizes.system) || "this size"}`;
           if (quantity > store.maxPerOrder) {
             throw new CheckoutError(
-              `You can buy up to ${store.maxPerOrder} ${store.maxPerOrder === 1 ? "pair" : "pairs"} of each size per order (${label}).`,
+              `You can buy up to ${store.maxPerOrder} ${store.maxPerOrder === 1 ? item : itemsWord} of each ${template.sizes.system === "simple" ? "option" : "size"} per order (${label}).`,
               400
             );
           }
@@ -179,7 +183,7 @@ export async function POST(
           const price = effectivePrice(variant, variant.product);
           // Sum in cents to avoid floating-point drift.
           totalCents += Math.round(Number(price) * 100) * quantity;
-          orderLines.push({ productId: variant.productId, variantId, quantity, price, sizeLabel: variant.size ? `EU ${variant.size.value}` : "" });
+          orderLines.push({ productId: variant.productId, variantId, quantity, price, sizeLabel: sizeLabel(variant.size, template.sizes.system) });
         }
 
         // M-Pesa only accepts whole KES: round up.
@@ -230,7 +234,7 @@ export async function POST(
     if (error instanceof CheckoutError) return jsonError(error.message, error.status);
     // Serialization conflict: another checkout touched the same sizes at the same moment.
     if ((error as { code?: string })?.code === "P2034") {
-      return jsonError("Someone else is checking out the same pair right now. Try again in a moment.", 409);
+      return jsonError(`Someone else is checking out the same ${item} right now. Try again in a moment.`, 409);
     }
     console.error("[MPESA_STKPUSH] create order", error);
     return jsonError("Could not create your order. Please try again.", 500, "db_write");

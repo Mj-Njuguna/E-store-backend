@@ -22,6 +22,8 @@ model Store {
   appliedAt              DateTime?
   reviewedAt             DateTime?
   reviewNote             String      @default("")
+  // What kind of shop: sneakers | clothing | general (lib/templates.ts). Sets words, sizes and look.
+  template               String      @default("sneakers")
   // M-Pesa (Daraja) for this shop. Secrets are AES-GCM encrypted (lib/secrets.ts); never sent to the browser.
   mpesaType              String      @default("paybill") // paybill | till
   mpesaEnv               String      @default("sandbox") // sandbox | production

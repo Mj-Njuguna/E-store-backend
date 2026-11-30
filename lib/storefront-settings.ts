@@ -2,6 +2,7 @@ import * as z from "zod";
 import { publishedPolicies, toPublicContact } from "@/lib/policies";
 import { publicDeliveryOptions } from "@/lib/delivery";
 import type { Store } from "@prisma/client";
+import { publicTemplate } from "@/lib/templates";
 
 import {
   IMAGE_STYLES,
@@ -139,6 +140,8 @@ export const toLogo = (store: LogoFields) => {
 /** Public storefront config: only what the shop needs, never userId or internals. */
 export const toStorefront = (store: Store) => ({
   name: store.displayName || store.name,
+  /** What kind of shop: words, sizes, label style, look. */
+  template: publicTemplate(store.template),
   logo: toLogo(store),
   // Kept for storefronts built before `logo` existed.
   logoUrl: store.logoUrl ? toLogo(store).imageUrl : "",

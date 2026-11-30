@@ -4,6 +4,8 @@ import { auth } from '@clerk/nextjs';
 import Navbar from '@/components/navbar'
 import { ShopStatusBanner } from '@/components/shop-status-banner'
 import prismadb from '@/lib/prismadb';
+import { AdminTemplateProvider } from '@/components/admin-template';
+import { templateFor } from '@/lib/templates';
 
 export default async function DashboardLayout({
   children,
@@ -30,10 +32,10 @@ export default async function DashboardLayout({
   };
 
   return (
-    <>
+    <AdminTemplateProvider template={templateFor(store.template)}>
       <Navbar storeId={store.id} />
       <ShopStatusBanner storeId={store.id} status={store.status} appliedAt={store.appliedAt} reviewNote={store.reviewNote} />
       {children}
-    </>
+    </AdminTemplateProvider>
   );
 };

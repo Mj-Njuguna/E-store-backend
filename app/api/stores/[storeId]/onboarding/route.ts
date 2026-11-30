@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs";
 
 import prismadb from "@/lib/prismadb";
 import { onboardingSchema } from "@/lib/platform";
+import { TEMPLATES } from "@/lib/templates";
 
 /**
  * Save the "Set up your shop" form (owner only); with `submit`, send it for
@@ -34,6 +35,11 @@ export async function PATCH(req: Request, { params }: { params: { storeId: strin
         ...(submit && store.status === "pending" ? { appliedAt: new Date(), reviewNote: "" } : {}),
       },
     });
+    // A General shop sells most things in one option: give it "One size" so a product can be added straight away.
+    if (rest.template === "general" && (await prismadb.size.count({ where: { storeId: store.id } })) === 0) {
+      const [first] = TEMPLATES.general.sizes.presets;
+      await prismadb.size.create({ data: { storeId: store.id, name: first, value: first } });
+    }
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("[ONBOARDING_PATCH]", error);

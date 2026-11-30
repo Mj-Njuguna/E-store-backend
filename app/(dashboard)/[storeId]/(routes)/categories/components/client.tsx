@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminTemplate } from "@/components/admin-template";
+
 import Image from "next/image";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
@@ -10,21 +12,22 @@ import { SetupHeader, Stat } from "@/components/setup-header";
 import { CellAction } from "./cell-action";
 import { CategoryColumn } from "./columns";
 
-/** Brands: each with its banner, what it holds, and where it is on the shop. */
+/** Brands (or categories): each with its banner, what it holds, and where it is on the shop. */
 export const CategoriesClient = ({ data, totalProducts }: { data: CategoryColumn[]; totalProducts: number }) => {
   const params = useParams();
+  const { w } = useAdminTemplate();
   const base = `/${params.storeId}/categories`;
 
   return (
     <>
       <SetupHeader
-        title="Brands"
-        description={`What shoppers browse by in the Brand menu. ${data.length} ${data.length === 1 ? "brand" : "brands"}, ${totalProducts} ${totalProducts === 1 ? "product" : "products"} for sale.`}
-        addLabel="Add brand"
+        title={w.Groups}
+        description={`What shoppers browse by in the ${w.Group} menu. ${data.length} ${data.length === 1 ? w.group : w.groups}, ${totalProducts} ${totalProducts === 1 ? "product" : "products"} for sale.`}
+        addLabel={`Add ${w.group}`}
         addHref={`${base}/new`}
       />
       {data.length === 0 ? (
-        <p className="border border-dashed border-border p-8 text-center text-muted-foreground">No brands yet. Add one, then give your products a brand.</p>
+        <p className="border border-dashed border-border p-8 text-center text-muted-foreground">No {w.groups} yet. Add one, then give your products a {w.group}.</p>
       ) : (
         <ul className="border border-border">
           {data.map((b) => (
@@ -42,12 +45,12 @@ export const CategoriesClient = ({ data, totalProducts }: { data: CategoryColumn
                 </Link>
                 <p className="truncate text-xs text-muted-foreground">Banner: {b.billboardLabel || "untitled"}</p>
                 <p className="mt-1 text-xs text-muted-foreground sm:hidden">
-                  {b.products} products, {b.pairs} pairs in stock
+                  {b.products} products, {b.pairs} {w.items} in stock
                 </p>
               </div>
               <div className="hidden sm:block"><Stat label="Products" value={b.products ?? 0} /></div>
               <div className="hidden sm:block">
-                <Stat label="Pairs in stock" value={b.pairs ?? 0} note={(b.products ?? 0) > 0 && b.pairs === 0 ? "All sold out" : undefined} />
+                <Stat label={`${w.Items} in stock`} value={b.pairs ?? 0} note={(b.products ?? 0) > 0 && b.pairs === 0 ? "All sold out" : undefined} />
               </div>
               <div className="flex items-center justify-end gap-2">
                 {b.shopUrl && (

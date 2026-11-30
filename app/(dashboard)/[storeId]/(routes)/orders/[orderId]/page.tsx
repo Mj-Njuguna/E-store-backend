@@ -5,6 +5,8 @@ import { auth } from "@clerk/nextjs";
 
 import { OrderStatus } from "@/components/order-status";
 import prismadb from "@/lib/prismadb";
+import { getStoreTemplate } from "@/lib/store-template";
+import { capitalize } from "@/lib/templates";
 import { FULFILLMENT_LABELS, courierOf, nextStep, type Fulfillment } from "@/lib/delivery";
 import { orderOutcome, orderValue } from "@/lib/order-metrics";
 import { orderRef } from "@/lib/shopper-orders";
@@ -22,6 +24,7 @@ const when = (d: Date | null) =>
 /** One order: what to pack, where it goes, the payment, and the next step. */
 const OrderPage = async ({ params }: { params: { storeId: string; orderId: string } }) => {
   const { userId } = auth();
+  const template = await getStoreTemplate(params.storeId);
   const order = await prismadb.order.findFirst({
     where: { id: params.orderId, storeId: params.storeId, store: { userId: userId ?? "" } },
     include: { orderItems: { include: { product: { include: { images: { take: 1 }, category: true, color: true } } } } },
@@ -66,7 +69,7 @@ const OrderPage = async ({ params }: { params: { storeId: string; orderId: strin
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="space-y-5">
           <section className="border border-border">
-            <h2 className="border-b border-border px-4 py-3 font-semibold">Pairs to pack</h2>
+            <h2 className="border-b border-border px-4 py-3 font-semibold">{capitalize(template.words.items)} to pack</h2>
             <ul>
               {order.orderItems.map((item) => (
                 <li key={item.id} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-4 border-b border-border px-4 py-3 last:border-b-0">
