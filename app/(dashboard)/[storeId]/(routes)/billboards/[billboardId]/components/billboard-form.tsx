@@ -85,7 +85,7 @@ export const BillboardForm: React.FC<BillboardFormProps> = ({
       router.push(`/${params.storeId}/billboards`);
       toast.success('Billboard deleted.');
     } catch (error: any) {
-      toast.error('Make sure you removed all categories using this billboard first.');
+      toast.error(typeof error?.response?.data === 'string' && error.response.data ? error.response.data : "Couldn't delete the billboard. Try again.");
     } finally {
       setLoading(false);
       setOpen(false);

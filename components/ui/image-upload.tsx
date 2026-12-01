@@ -8,6 +8,8 @@ import Image from 'next/image';
 import { ImagePlus, Trash } from 'lucide-react';
 
 import { BillboardPreview } from '@/components/billboard-preview';
+import { discardUpload } from '@/lib/discard-upload';
+import { useParams } from 'next/navigation';
 
 interface ImageUploadProps {
   disabled?: boolean;
@@ -31,13 +33,22 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
   label = "Upload an Image",
 }) => {
   const [isMounted, setIsMounted] = useState(false);
+  const params = useParams();
 
   useEffect(() => {
     setIsMounted(true);
   }, []);
 
   const onUpload = (result: any) => {
+    // One-image fields (billboard, logo): the upload being replaced goes, if it was never saved.
+    if (variant !== "photo") value.forEach((old) => discardUpload(params.storeId, old));
     onChange(result.info.secure_url);
+  };
+
+  const remove = (url: string) => {
+    onRemove(url);
+    // Gone from Cloudinary only if nothing saved uses it (an upload that was never saved).
+    discardUpload(params.storeId, url);
   };
 
   if (!isMounted) {
@@ -50,7 +61,7 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
         <div key={url} className="relative mb-4">
           {/* On the desktop preview's corner (the phone preview takes the last 11rem + gap). */}
           <div className="absolute right-2 top-2 z-10 lg:right-[12.5rem]">
-            <Button type="button" onClick={() => onRemove(url)} variant="destructive" size="sm" aria-label="Remove image">
+            <Button type="button" onClick={() => remove(url)} variant="destructive" size="sm" aria-label="Remove image">
               <Trash className="h-4 w-4" />
             </Button>
           </div>
@@ -68,7 +79,7 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
             }
           >
             <div className="z-10 absolute top-2 right-2">
-              <Button type="button" onClick={() => onRemove(url)} variant="destructive" size="sm">
+              <Button type="button" onClick={() => remove(url)} variant="destructive" size="sm">
                 <Trash className="h-4 w-4" />
               </Button>
             </div>
