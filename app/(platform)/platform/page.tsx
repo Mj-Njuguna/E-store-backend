@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { auth } from "@clerk/nextjs";
+import { auth, clerkClient } from "@clerk/nextjs";
 import { notFound, redirect } from "next/navigation";
 
 import prismadb from "@/lib/prismadb";
 import { isPlatformAdmin } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
+import { MultiShopToggle } from "./components/multi-shop-toggle";
 import { ShopActions } from "./components/shop-actions";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,21 @@ const PlatformPage = async ({ searchParams }: { searchParams: { tab?: string } }
     include: { _count: { select: { products: true, categories: true, orders: true } } },
     orderBy: [{ appliedAt: "asc" }, { createdAt: "desc" }],
   });
+  // Shop owners: who they are (from Clerk) and whether they may open more shops.
+  const ownerIds = Array.from(new Set(stores.map((s) => s.userId)));
+  const [vendors, users] = await Promise.all([
+    prismadb.vendor.findMany({ where: { userId: { in: ownerIds } } }),
+    clerkClient.users.getUserList({ userId: ownerIds, limit: 200 }).catch(() => []),
+  ]);
+  const multiShop = new Set(vendors.filter((v) => v.multiShop).map((v) => v.userId));
+  const shopCount = (userId: string) => stores.filter((s) => s.userId === userId).length;
+  const ownerOf = (userId: string) => {
+    const u = users.find((x) => x.id === userId);
+    const email = u?.emailAddresses.find((e) => e.id === u.primaryEmailAddressId)?.emailAddress ?? u?.emailAddresses[0]?.emailAddress ?? "";
+    const name = [u?.firstName, u?.lastName].filter(Boolean).join(" ");
+    return { label: name || email || "Unknown user", email: name ? email : "" };
+  };
+
   const group = (s: (typeof stores)[number]): Tab =>
     s.status === "live" ? "live" : s.status === "suspended" ? "suspended" : s.appliedAt ? "waiting" : "draft";
   const tab = (TABS.some((t) => t.key === searchParams.tab) ? searchParams.tab : "waiting") as Tab;
@@ -86,6 +102,20 @@ const PlatformPage = async ({ searchParams }: { searchParams: { tab?: string } }
                     {s.reviewedAt && <>, reviewed {when(s.reviewedAt)}</>}
                   </p>
                   {s.reviewNote && <p className="text-sm">Note: {s.reviewNote}</p>}
+                  {(() => {
+                    const owner = ownerOf(s.userId);
+                    const shops = shopCount(s.userId);
+                    return (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-2 text-sm">
+                        <span>
+                          Owner: <span className="font-medium">{owner.label}</span>
+                          {owner.email && <span className="text-muted-foreground"> ({owner.email})</span>}
+                          <span className="text-muted-foreground">, {shops} {shops === 1 ? "shop" : "shops"}</span>
+                        </span>
+                        <MultiShopToggle userId={s.userId} owner={owner.label} enabled={multiShop.has(s.userId)} />
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div className="flex flex-col items-start gap-2 md:items-end">
                   <ShopActions storeId={s.id} status={s.status} name={name} />

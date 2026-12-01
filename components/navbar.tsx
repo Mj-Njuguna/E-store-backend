@@ -5,7 +5,7 @@ import { AdminHeader } from "@/components/admin-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import prismadb from "@/lib/prismadb";
 import { toLogo } from "@/lib/storefront-settings";
-import { canAddShop, isPlatformAdmin } from "@/lib/platform";
+import { allowsMultiShop, canAddShop, isPlatformAdmin } from "@/lib/platform";
 import Link from "next/link";
 
 /** Admin header for the store being edited (`storeId`). */
@@ -25,7 +25,7 @@ const Navbar = async ({ storeId }: { storeId?: string }) => {
     orderBy: { createdAt: "asc" },
   });
 
-  const platformAdmin = await isPlatformAdmin(userId);
+  const [platformAdmin, multiShop] = await Promise.all([isPlatformAdmin(userId), allowsMultiShop(userId)]);
 
   // Each store's own address; the env var covers stores that haven't set one yet.
   const current = stores.find((s) => s.id === storeId);
@@ -35,7 +35,7 @@ const Navbar = async ({ storeId }: { storeId?: string }) => {
     <AdminHeader
       stores={stores.map((s) => ({ id: s.id, name: s.displayName || s.name, logo: toLogo(s) }))}
       storeUrl={storeUrl}
-      canAddShop={canAddShop(stores.map((s) => s.status), platformAdmin)}
+      canAddShop={canAddShop(stores.map((s) => s.status), platformAdmin, multiShop)}
       actions={
         <>
           {platformAdmin && (

@@ -3,7 +3,7 @@ import { auth } from '@clerk/nextjs';
 
 import prismadb from '@/lib/prismadb';
 import { uniqueSlug } from '@/lib/shop-address';
-import { CANNOT_ADD_SHOP, canAddShop, isPlatformAdmin } from '@/lib/platform';
+import { allowsMultiShop, canAddShop, cannotAddShopMessage, isPlatformAdmin } from '@/lib/platform';
 
 export async function POST(
   req: Request,
@@ -23,8 +23,10 @@ export async function POST(
     }
 
     const existing = await prismadb.store.findMany({ where: { userId }, select: { status: true } });
-    if (!canAddShop(existing.map((s) => s.status), await isPlatformAdmin(userId))) {
-      return NextResponse.json({ message: CANNOT_ADD_SHOP }, { status: 403 });
+    const statuses = existing.map((s) => s.status);
+    const multiShop = await allowsMultiShop(userId);
+    if (!canAddShop(statuses, await isPlatformAdmin(userId), multiShop)) {
+      return NextResponse.json({ message: cannotAddShopMessage(statuses, multiShop) }, { status: 403 });
     }
 
     // New shops get a free address and wait for platform approval (status "pending").
