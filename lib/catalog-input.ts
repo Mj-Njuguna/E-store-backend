@@ -12,9 +12,13 @@ export const checkColor = (b: { name?: unknown; value?: unknown }) =>
 
 export const checkSize = (b: { name?: unknown; value?: unknown }) => text(b.name, "Name", 40) ?? text(b.value, "Value", 20);
 
-export const checkBillboard = (b: { label?: unknown; imageUrl?: unknown }) =>
+export const checkBillboard = (b: { label?: unknown; imageUrl?: unknown; mobileImageUrl?: unknown }) =>
   (b.label === undefined || b.label === "" ? null : text(b.label, "Label", 80)) ??
-  (typeof b.imageUrl === "string" && b.imageUrl.length <= 500 && /^https:\/\/\S+$/i.test(b.imageUrl) ? null : "Upload an image");
+  (typeof b.imageUrl === "string" && b.imageUrl.length <= 500 && /^https:\/\/\S+$/i.test(b.imageUrl) ? null : "Upload an image") ??
+  (b.mobileImageUrl === undefined || b.mobileImageUrl === "" ||
+  (typeof b.mobileImageUrl === "string" && b.mobileImageUrl.length <= 500 && /^https:\/\/\S+$/i.test(b.mobileImageUrl))
+    ? null
+    : "The phone image needs an https address");
 
 /** A category's name, and a billboard from this store (never another shop's). */
 export const checkCategory = async (storeId: string, b: { name?: unknown; billboardId?: unknown }) => {

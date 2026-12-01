@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import Image from 'next/image';
 import { ImagePlus, Trash } from 'lucide-react';
 
-import { BillboardPreview } from '@/components/billboard-preview';
+import { BillboardPreview, PhoneImagePreview } from '@/components/billboard-preview';
 import { discardUpload } from '@/lib/discard-upload';
 import { useParams } from 'next/navigation';
 
@@ -19,8 +19,11 @@ interface ImageUploadProps {
   /**
    * "logo": shows the whole image, uncropped, on a checkerboard so transparency is visible.
    * "billboard": full-width desktop and phone previews drawn the way the storefront shows banners.
+   * "phone": a billboard's optional phone image, previewed at phone width.
    */
-  variant?: "photo" | "logo" | "billboard";
+  variant?: "photo" | "logo" | "billboard" | "phone";
+  /** billboard: the phone image, shown in the phone preview. phone: the banner, for comparison. */
+  companionUrl?: string;
   label?: string;
 }
 
@@ -31,6 +34,7 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
   value,
   variant = "photo",
   label = "Upload an Image",
+  companionUrl,
 }) => {
   const [isMounted, setIsMounted] = useState(false);
   const params = useParams();
@@ -65,11 +69,22 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
               <Trash className="h-4 w-4" />
             </Button>
           </div>
-          <BillboardPreview url={url} />
+          <BillboardPreview url={url} phoneUrl={companionUrl || undefined} />
         </div>
       ))}
-      <div className={variant === "billboard" ? "hidden" : "mb-4 flex items-center gap-4"}>
-        {variant !== "billboard" && value.map((url) => (
+      {variant === "phone" && value.map((url) => (
+        <div key={url} className="relative mb-4 w-fit">
+          {/* On the phone preview's corner (it is 15rem wide; the note sits beside it). */}
+          <div className="absolute left-[12.5rem] top-2 z-10">
+            <Button type="button" onClick={() => remove(url)} variant="destructive" size="sm" aria-label="Remove phone image">
+              <Trash className="h-4 w-4" />
+            </Button>
+          </div>
+          <PhoneImagePreview url={url} bannerUrl={companionUrl || undefined} />
+        </div>
+      ))}
+      <div className={variant === "billboard" || variant === "phone" ? "hidden" : "mb-4 flex items-center gap-4"}>
+        {variant !== "billboard" && variant !== "phone" && value.map((url) => (
           <div
             key={url}
             className={

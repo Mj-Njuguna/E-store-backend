@@ -35,7 +35,7 @@ export const assetOf = (url: string): Asset | null => {
 const inUse = async (publicId: string) => {
   const like = { contains: publicId };
   const [billboards, images, stores] = await Promise.all([
-    prismadb.billboard.count({ where: { OR: [{ imageUrl: like }, { videoUrl: like }] } }),
+    prismadb.billboard.count({ where: { OR: [{ imageUrl: like }, { videoUrl: like }, { mobileImageUrl: like }] } }),
     prismadb.image.count({ where: { url: like } }),
     prismadb.store.count({ where: { OR: [{ logoUrl: like }, { faviconUrl: like }, { logoDarkUrl: like }] } }),
   ]);

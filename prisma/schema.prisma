@@ -93,6 +93,8 @@ model Billboard {
   imageUrl   String
   // Optional muted, looping video; imageUrl is its poster and fallback.
   videoUrl   String     @default("")
+  // Optional version for phones (under 640px), e.g. 1080x720; empty = phones show imageUrl.
+  mobileImageUrl String  @default("")
   categories Category[]
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt

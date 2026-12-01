@@ -60,7 +60,7 @@ export async function DELETE(
     // The billboard must belong to this store, not just any store the user owns.
     const ownedBillboard = await prismadb.billboard.findFirst({
       where: { id: params.billboardId, storeId: params.storeId },
-      select: { id: true, imageUrl: true, videoUrl: true, categories: { select: { name: true } } },
+      select: { id: true, imageUrl: true, videoUrl: true, mobileImageUrl: true, categories: { select: { name: true } } },
     });
 
     if (!ownedBillboard) {
@@ -85,7 +85,7 @@ export async function DELETE(
   
     await refreshStorefront(params.storeId, ["catalog"]);
     // Its files go from Cloudinary too, unless something else still uses them.
-    await removeUnusedUploads([ownedBillboard.imageUrl, ownedBillboard.videoUrl]);
+    await removeUnusedUploads([ownedBillboard.imageUrl, ownedBillboard.videoUrl, ownedBillboard.mobileImageUrl]);
     return NextResponse.json(billboard);
   } catch (error) {
     console.log('[BILLBOARD_DELETE]', error);
@@ -103,7 +103,7 @@ export async function PATCH(
 
     const body = await req.json();
     
-    const { label, imageUrl, videoUrl = "" } = body;
+    const { label, imageUrl, videoUrl = "", mobileImageUrl = "" } = body;
 
     const invalid = checkBillboard(body);
     if (invalid) {
@@ -140,7 +140,7 @@ export async function PATCH(
     // The billboard must belong to this store, not just any store the user owns.
     const ownedBillboard = await prismadb.billboard.findFirst({
       where: { id: params.billboardId, storeId: params.storeId },
-      select: { id: true, imageUrl: true, videoUrl: true },
+      select: { id: true, imageUrl: true, videoUrl: true, mobileImageUrl: true },
     });
 
     if (!ownedBillboard) {
@@ -155,14 +155,15 @@ export async function PATCH(
         // Internal name only; never shown on the store.
         label: typeof label === "string" ? label.trim().slice(0, 80) : "",
         imageUrl,
-        videoUrl
+        videoUrl,
+        mobileImageUrl
       }
     });
   
     await refreshStorefront(params.storeId, ["catalog"]);
     // A replaced or removed image or video goes from Cloudinary, unless something else uses it.
     await removeUnusedUploads(
-      [ownedBillboard.imageUrl, ownedBillboard.videoUrl].filter((u) => u && u !== billboard.imageUrl && u !== billboard.videoUrl)
+      [ownedBillboard.imageUrl, ownedBillboard.videoUrl, ownedBillboard.mobileImageUrl].filter((u) => u && u !== billboard.imageUrl && u !== billboard.videoUrl && u !== billboard.mobileImageUrl)
     );
     return NextResponse.json(billboard);
   } catch (error) {
