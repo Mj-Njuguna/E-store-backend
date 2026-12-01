@@ -1,5 +1,6 @@
 import prismadb from "@/lib/prismadb";
 import { takeStockForOrder } from "@/lib/inventory";
+import { refreshStorefront } from "@/lib/storefront-refresh";
 
 /**
  * Mark an M-Pesa order as paid. Safe to call more than once (callback and
@@ -48,6 +49,8 @@ export const markOrderPaid = async (
     { timeout: 15000 }
   );
 
+  // Stock changed: sold sizes must stop showing as for sale on the storefront.
+  await refreshStorefront(order.storeId, ["catalog"]);
   return prismadb.order.findUnique({ where: { id: order.id } });
 };
 

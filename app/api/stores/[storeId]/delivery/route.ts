@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs";
 
 import prismadb from "@/lib/prismadb";
 import { deliveryOptionsSchema } from "@/lib/delivery";
+import { refreshStorefront } from "@/lib/storefront-refresh";
 
 /** Save the store's delivery options (owner only). */
 export async function PATCH(req: Request, { params }: { params: { storeId: string } }) {
@@ -17,6 +18,7 @@ export async function PATCH(req: Request, { params }: { params: { storeId: strin
       data: { deliveryOptions: JSON.stringify(parsed.data) },
     });
     if (result.count === 0) return NextResponse.json({ message: "Store not found" }, { status: 404 });
+    await refreshStorefront(params.storeId, ["storefront"]);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("[DELIVERY_PATCH]", error);

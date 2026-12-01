@@ -4,6 +4,7 @@ import prismadb from '@/lib/prismadb';
 import { corsHeaders } from "@/lib/api-response";
 import { auth } from '@clerk/nextjs';
 import { checkColor } from "@/lib/catalog-input";
+import { refreshStorefront } from "@/lib/storefront-refresh";
  
 export async function POST(
   req: Request,
@@ -56,6 +57,7 @@ export async function POST(
       }
     });
   
+    await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(color);
   } catch (error) {
     console.log('[COLORS_POST]', error);

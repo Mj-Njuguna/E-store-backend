@@ -6,6 +6,7 @@ import prismadb from "@/lib/prismadb";
 import { corsHeaders } from "@/lib/api-response";
 import { variantInclude, withInventory } from "@/lib/inventory";
 import { checkProductFields, parseVariants, sizesBelongToStore, syncVariants } from "@/lib/product-input";
+import { refreshStorefront } from "@/lib/storefront-refresh";
 
 export async function GET(
   req: Request,
@@ -82,6 +83,7 @@ export async function DELETE(
       },
     });
   
+    await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(product);
   } catch (error) {
     console.log('[PRODUCT_DELETE]', error);
@@ -190,6 +192,7 @@ export async function PATCH(
       return tx.product.findUnique({ where: { id: params.productId }, include: { variants: true } });
     });
 
+    await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(product);
   } catch (error) {
     console.log('[PRODUCT_PATCH]', error);

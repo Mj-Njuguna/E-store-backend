@@ -6,6 +6,7 @@ import { corsHeaders } from "@/lib/api-response";
 import { isGender, isShopGender, matchesGender } from "@/lib/gender";
 import { variantInclude, withInventory } from "@/lib/inventory";
 import { checkProductFields, parseVariants, sizesBelongToStore } from "@/lib/product-input";
+import { refreshStorefront } from "@/lib/storefront-refresh";
 
 export async function POST(
   req: Request,
@@ -99,6 +100,7 @@ export async function POST(
       },
     });
   
+    await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(product);
   } catch (error) {
     console.log('[PRODUCTS_POST]', error);
