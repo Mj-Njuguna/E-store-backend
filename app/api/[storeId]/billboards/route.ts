@@ -16,7 +16,7 @@ export async function POST(
 
     const body = await req.json();
 
-    const { label, imageUrl, videoUrl = "" } = body;
+    const { label, imageUrl, videoUrl = "", mobileImageUrl = "" } = body;
 
     const invalid = checkBillboard(body);
     if (invalid) {
@@ -56,6 +56,7 @@ export async function POST(
         label: typeof label === "string" ? label.trim().slice(0, 80) : "",
         imageUrl,
         videoUrl,
+        mobileImageUrl,
         storeId: params.storeId,
       }
     });

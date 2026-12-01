@@ -30,6 +30,7 @@ const formSchema = z.object({
   label: z.string().trim().max(80, "Keep the name under 80 characters."),
   imageUrl: z.string().min(1, "Upload the banner image."),
   videoUrl: z.string(),
+  mobileImageUrl: z.string(),
 });
 
 type BillboardFormValues = z.infer<typeof formSchema>
@@ -55,8 +56,8 @@ export const BillboardForm: React.FC<BillboardFormProps> = ({
   const form = useForm<BillboardFormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: initialData
-      ? { label: initialData.label, imageUrl: initialData.imageUrl, videoUrl: initialData.videoUrl ?? '' }
-      : { label: '', imageUrl: '', videoUrl: '' }
+      ? { label: initialData.label, imageUrl: initialData.imageUrl, videoUrl: initialData.videoUrl ?? '', mobileImageUrl: initialData.mobileImageUrl ?? '' }
+      : { label: '', imageUrl: '', videoUrl: '', mobileImageUrl: '' }
   });
 
   const onSubmit = async (data: BillboardFormValues) => {
@@ -126,6 +127,7 @@ export const BillboardForm: React.FC<BillboardFormProps> = ({
                   <FormControl>
                     <ImageUpload 
                       variant="billboard"
+                      companionUrl={form.watch('mobileImageUrl')}
                       label={field.value ? "Replace image" : "Upload an Image"}
                       value={field.value ? [field.value] : []} 
                       disabled={loading} 
@@ -137,6 +139,32 @@ export const BillboardForm: React.FC<BillboardFormProps> = ({
                 </FormItem>
               )}
             />
+          <FormField
+            control={form.control}
+            name="mobileImageUrl"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Phone image <span className="font-normal text-muted-foreground">(optional)</span></FormLabel>
+                <p className="text-xs text-muted-foreground">
+                  Shown instead of the banner on phones. A wide banner is only about 120px tall there, so make a version
+                  laid out for phones: 1080 × 720 (3:2) shows twice as tall, for example the logo and headline above the
+                  product. Without one, phones show the whole banner, never cropped. With a phone image, the video only plays on larger screens.
+                </p>
+                <FormControl>
+                  <ImageUpload
+                    variant="phone"
+                    label={field.value ? "Replace phone image" : "Upload a phone image"}
+                    companionUrl={form.watch('imageUrl')}
+                    value={field.value ? [field.value] : []}
+                    disabled={loading}
+                    onChange={(url) => field.onChange(url)}
+                    onRemove={() => field.onChange('')}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
           <FormField
             control={form.control}
             name="videoUrl"
