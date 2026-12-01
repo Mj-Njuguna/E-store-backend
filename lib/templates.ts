@@ -23,7 +23,8 @@ export type SizeSystem = "shoe" | "apparel" | "simple";
 export type CardStyle = "shoebox" | "tag" | "plain";
 
 /** Fonts the storefront ships with. */
-export type FontId = "archivo" | "bricolage";
+/** Display fonts the storefront ships (labels and loading in lib/theme.ts). */
+export type FontId = "archivo" | "bricolage" | "fraunces" | "syne" | "unbounded";
 
 export type ShopTemplate = {
   id: TemplateId;
