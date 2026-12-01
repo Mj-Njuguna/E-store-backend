@@ -122,9 +122,11 @@ export const BillboardForm: React.FC<BillboardFormProps> = ({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Banner image</FormLabel>
-                  <p className="text-xs text-muted-foreground">Shown full width at the top of brand pages that use this billboard, with no text on it. A wide image (about 3:1) works best. With a video, this image shows while it loads, and instead of it for people who turn off motion or use data saver.</p>
+                  <p className="text-xs text-muted-foreground">Shown full width at the top of brand pages that use this billboard. The whole image always shows, never cropped. For an exact fit upload 2880 × 960 (3:1); narrower images get blurred sides on desktop. Keep any text large: on phones the banner is only about 120px tall. With a video, this image shows while it loads, and instead of it for people who turn off motion or use data saver.</p>
                   <FormControl>
                     <ImageUpload 
+                      variant="billboard"
+                      label={field.value ? "Replace image" : "Upload an Image"}
                       value={field.value ? [field.value] : []} 
                       disabled={loading} 
                       onChange={(url) => field.onChange(url)}

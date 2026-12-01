@@ -7,13 +7,18 @@ import { Button } from '@/components/ui/button';
 import Image from 'next/image';
 import { ImagePlus, Trash } from 'lucide-react';
 
+import { BillboardPreview } from '@/components/billboard-preview';
+
 interface ImageUploadProps {
   disabled?: boolean;
   onChange: (value: string) => void;
   onRemove: (value: string) => void;
   value: string[];
-  /** "logo": shows the whole image, uncropped, on a checkerboard so transparency is visible. */
-  variant?: "photo" | "logo";
+  /**
+   * "logo": shows the whole image, uncropped, on a checkerboard so transparency is visible.
+   * "billboard": full-width desktop and phone previews drawn the way the storefront shows banners.
+   */
+  variant?: "photo" | "logo" | "billboard";
   label?: string;
 }
 
@@ -41,8 +46,19 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
 
   return ( 
     <div>
-      <div className="mb-4 flex items-center gap-4">
-        {value.map((url) => (
+      {variant === "billboard" && value.map((url) => (
+        <div key={url} className="relative mb-4">
+          {/* On the desktop preview's corner (the phone preview takes the last 11rem + gap). */}
+          <div className="absolute right-2 top-2 z-10 lg:right-[12.5rem]">
+            <Button type="button" onClick={() => onRemove(url)} variant="destructive" size="sm" aria-label="Remove image">
+              <Trash className="h-4 w-4" />
+            </Button>
+          </div>
+          <BillboardPreview url={url} />
+        </div>
+      ))}
+      <div className={variant === "billboard" ? "hidden" : "mb-4 flex items-center gap-4"}>
+        {variant !== "billboard" && value.map((url) => (
           <div
             key={url}
             className={
