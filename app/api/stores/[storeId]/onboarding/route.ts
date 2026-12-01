@@ -4,6 +4,7 @@ import { auth } from "@clerk/nextjs";
 import prismadb from "@/lib/prismadb";
 import { onboardingSchema } from "@/lib/platform";
 import { TEMPLATES } from "@/lib/templates";
+import { refreshStorefront } from "@/lib/storefront-refresh";
 
 /**
  * Save the "Set up your shop" form (owner only); with `submit`, send it for
@@ -40,6 +41,7 @@ export async function PATCH(req: Request, { params }: { params: { storeId: strin
       const [first] = TEMPLATES.general.sizes.presets;
       await prismadb.size.create({ data: { storeId: store.id, name: first, value: first } });
     }
+    await refreshStorefront(params.storeId, ["storefront", "catalog"]);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("[ONBOARDING_PATCH]", error);

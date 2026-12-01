@@ -4,6 +4,7 @@ import prismadb from "@/lib/prismadb";
 import { corsHeaders } from "@/lib/api-response";
 import { auth } from "@clerk/nextjs";
 import { checkSize } from "@/lib/catalog-input";
+import { refreshStorefront } from "@/lib/storefront-refresh";
 
 export async function GET(
   req: Request,
@@ -69,6 +70,7 @@ export async function DELETE(
       }
     });
   
+    await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(size);
   } catch (error) {
     console.log('[SIZE_DELETE]', error);
@@ -141,6 +143,7 @@ export async function PATCH(
       }
     });
   
+    await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(size);
   } catch (error) {
     console.log('[SIZE_PATCH]', error);

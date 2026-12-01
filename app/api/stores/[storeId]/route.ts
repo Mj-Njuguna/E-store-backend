@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs";
 
 import prismadb from "@/lib/prismadb";
 import { storeSettingsSchema } from "@/lib/storefront-settings";
+import { refreshStorefront } from "@/lib/storefront-refresh";
 
 /** Update store name and storefront settings. Owner only. */
 export async function PATCH(
@@ -45,6 +46,7 @@ export async function PATCH(
       return NextResponse.json({ message: "Store not found" }, { status: 404 });
     }
 
+    await refreshStorefront(params.storeId, ["storefront", "catalog"]);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.log('[STORE_PATCH]', error);

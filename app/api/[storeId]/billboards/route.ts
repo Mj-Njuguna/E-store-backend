@@ -5,6 +5,7 @@ import { auth } from '@clerk/nextjs';
 import prismadb from '@/lib/prismadb';
 import { corsHeaders } from "@/lib/api-response";
 import { checkBillboard } from "@/lib/catalog-input";
+import { refreshStorefront } from "@/lib/storefront-refresh";
  
 export async function POST(
   req: Request,
@@ -59,6 +60,7 @@ export async function POST(
       }
     });
   
+    await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(billboard);
   } catch (error) {
     console.log('[BILLBOARDS_POST]', error);

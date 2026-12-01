@@ -185,6 +185,9 @@ model Order {
   @@index([storeId])
   @@index([checkoutRequestId])
   @@index([userId])
+  // Checkout prompt limits (lib/checkout-guard.ts): recent orders per phone, and per shopper in a shop.
+  @@index([phone, createdAt])
+  @@index([storeId, userId, createdAt])
 }
 
 // Intermediary for a many-to-many relationship

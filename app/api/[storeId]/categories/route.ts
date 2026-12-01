@@ -4,6 +4,7 @@ import { auth } from '@clerk/nextjs';
 import prismadb from '@/lib/prismadb';
 import { corsHeaders } from "@/lib/api-response";
 import { checkCategory } from "@/lib/catalog-input";
+import { refreshStorefront } from "@/lib/storefront-refresh";
  
 export async function POST(
   req: Request,
@@ -56,6 +57,7 @@ export async function POST(
       }
     });
   
+    await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(category);
   } catch (error) {
     console.log('[CATEGORIES_POST]', error);

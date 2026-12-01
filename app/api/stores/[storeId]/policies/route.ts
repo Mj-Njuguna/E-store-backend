@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs";
 
 import prismadb from "@/lib/prismadb";
 import { POLICIES, contactAndPoliciesSchema } from "@/lib/policies";
+import { refreshStorefront } from "@/lib/storefront-refresh";
 
 /** Save contact details and Help pages. Owner only. */
 export async function PATCH(req: Request, { params }: { params: { storeId: string } }) {
@@ -30,6 +31,7 @@ export async function PATCH(req: Request, { params }: { params: { storeId: strin
       data: { ...parsed.data, ...(textChanged ? { policiesUpdatedAt: new Date() } : {}) },
     });
 
+    await refreshStorefront(params.storeId, ["storefront"]);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("[POLICIES_PATCH]", error);

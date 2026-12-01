@@ -5,6 +5,7 @@ import { auth } from "@clerk/nextjs";
 import prismadb from "@/lib/prismadb";
 import { corsHeaders } from "@/lib/api-response";
 import { checkBillboard } from "@/lib/catalog-input";
+import { refreshStorefront } from "@/lib/storefront-refresh";
 
 export async function GET(
   req: Request,
@@ -70,6 +71,7 @@ export async function DELETE(
       }
     });
   
+    await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(billboard);
   } catch (error) {
     console.log('[BILLBOARD_DELETE]', error);
@@ -143,6 +145,7 @@ export async function PATCH(
       }
     });
   
+    await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(billboard);
   } catch (error) {
     console.log('[BILLBOARD_PATCH]', error);

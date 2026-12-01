@@ -4,6 +4,7 @@ import * as z from "zod";
 
 import prismadb from "@/lib/prismadb";
 import { isPlatformAdmin } from "@/lib/platform";
+import { refreshStorefront } from "@/lib/storefront-refresh";
 
 const bodySchema = z.object({
   action: z.enum(["approve", "suspend", "reinstate"]),
@@ -29,6 +30,7 @@ export async function PATCH(req: Request, { params }: { params: { storeId: strin
       where: { id: store.id },
       data: { status: action === "suspend" ? "suspended" : "live", reviewedAt: new Date(), reviewNote: note },
     });
+    await refreshStorefront(params.storeId, ["storefront", "catalog"]);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("[PLATFORM_STORE_PATCH]", error);
