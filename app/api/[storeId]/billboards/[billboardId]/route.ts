@@ -6,6 +6,8 @@ import prismadb from "@/lib/prismadb";
 import { corsHeaders } from "@/lib/api-response";
 import { checkBillboard } from "@/lib/catalog-input";
 import { refreshStorefront } from "@/lib/storefront-refresh";
+import { removeUnusedUploads } from "@/lib/cloudinary-cleanup";
+import { getStoreTemplate } from "@/lib/store-template";
 
 export async function GET(
   req: Request,
@@ -58,11 +60,21 @@ export async function DELETE(
     // The billboard must belong to this store, not just any store the user owns.
     const ownedBillboard = await prismadb.billboard.findFirst({
       where: { id: params.billboardId, storeId: params.storeId },
-      select: { id: true },
+      select: { id: true, imageUrl: true, videoUrl: true, categories: { select: { name: true } } },
     });
 
     if (!ownedBillboard) {
       return new NextResponse("Billboard not found in this store", { status: 404 });
+    }
+
+    // Every brand needs a billboard: the database refuses to delete one in use, so say which.
+    if (ownedBillboard.categories.length > 0) {
+      const { words } = await getStoreTemplate(params.storeId);
+      const names = ownedBillboard.categories.map((c) => c.name).join(", ");
+      return new NextResponse(
+        `This billboard is used by ${names}. Give ${ownedBillboard.categories.length === 1 ? `that ${words.group}` : `those ${words.groups}`} another billboard first.`,
+        { status: 409 }
+      );
     }
 
     const billboard = await prismadb.billboard.delete({
@@ -72,6 +84,8 @@ export async function DELETE(
     });
   
     await refreshStorefront(params.storeId, ["catalog"]);
+    // Its files go from Cloudinary too, unless something else still uses them.
+    await removeUnusedUploads([ownedBillboard.imageUrl, ownedBillboard.videoUrl]);
     return NextResponse.json(billboard);
   } catch (error) {
     console.log('[BILLBOARD_DELETE]', error);
@@ -126,7 +140,7 @@ export async function PATCH(
     // The billboard must belong to this store, not just any store the user owns.
     const ownedBillboard = await prismadb.billboard.findFirst({
       where: { id: params.billboardId, storeId: params.storeId },
-      select: { id: true },
+      select: { id: true, imageUrl: true, videoUrl: true },
     });
 
     if (!ownedBillboard) {
@@ -146,6 +160,10 @@ export async function PATCH(
     });
   
     await refreshStorefront(params.storeId, ["catalog"]);
+    // A replaced or removed image or video goes from Cloudinary, unless something else uses it.
+    await removeUnusedUploads(
+      [ownedBillboard.imageUrl, ownedBillboard.videoUrl].filter((u) => u && u !== billboard.imageUrl && u !== billboard.videoUrl)
+    );
     return NextResponse.json(billboard);
   } catch (error) {
     console.log('[BILLBOARD_PATCH]', error);
