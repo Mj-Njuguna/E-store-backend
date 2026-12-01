@@ -13,14 +13,23 @@ export const isPlatformAdmin = async (userId: string | null | undefined) =>
 export type ShopStatus = "pending" | "live" | "suspended";
 
 /**
- * A vendor may open another shop only once every shop they have is approved
- * (live): no stacking up pending applications, no new shop while one is
- * suspended. Their first shop is always allowed. Platform admins aren't limited.
+ * Who may open a shop. Everyone may open their first. More than one only when
+ * a platform admin has switched on "Can open more shops" for that user
+ * (Vendor.multiShop), and only once every shop they have is live: no
+ * stacking up pending applications, no new shop while one is suspended.
+ * Platform admins aren't limited.
  */
-export const canAddShop = (statuses: string[], platformAdmin: boolean) =>
-  platformAdmin || statuses.every((s) => s === "live");
+export const canAddShop = (statuses: string[], platformAdmin: boolean, multiShop = false) =>
+  platformAdmin || statuses.length === 0 || (multiShop && statuses.every((s) => s === "live"));
 
-export const CANNOT_ADD_SHOP = "You can open another shop once your current shop is approved.";
+/** Whether a platform admin has allowed this user more than one shop. */
+export const allowsMultiShop = async (userId: string) =>
+  Boolean((await prismadb.vendor.findUnique({ where: { userId }, select: { multiShop: true } }))?.multiShop);
+
+export const cannotAddShopMessage = (statuses: string[], multiShop: boolean) =>
+  !multiShop
+    ? "Opening more than one shop needs the platform's permission. Contact the platform to ask."
+    : "You can open another shop once your current shops are approved.";
 
 /** The vendor's "Set up your shop" form. `submit` sends it for approval. */
 export const onboardingSchema = z.object({

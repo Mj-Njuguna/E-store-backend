@@ -270,3 +270,11 @@ model PlatformAdmin {
   userId    String   @id
   createdAt DateTime @default(now())
 }
+
+/// Per-user platform permissions, set by platform admins. No row = defaults.
+model Vendor {
+  userId    String   @id
+  /// May open more than one shop (each extra shop still needs approval).
+  multiShop Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
