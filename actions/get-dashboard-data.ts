@@ -125,6 +125,31 @@ const totalsFor = (orders: MetricOrder[]): PeriodTotals => {
   };
 };
 
+/**
+ * Products shoppers have saved right now (wishlist), most saved first, with
+ * the units in stock: demand the owner can restock or promote. Not tied to the
+ * date range: saves are a standing list, not events.
+ */
+const mostSavedProducts = async (storeId: string) => {
+  const groups = await prismadb.savedItem.groupBy({
+    by: ["productId"],
+    where: { storeId },
+    _count: { productId: true },
+    orderBy: { _count: { productId: "desc" } },
+    take: 5,
+  });
+  if (groups.length === 0) return [];
+  const products = await prismadb.product.findMany({
+    where: { id: { in: groups.map((g) => g.productId) } },
+    select: { id: true, name: true, variants: { select: { stock: true } } },
+  });
+  const byId = new Map(products.map((p) => [p.id, p]));
+  return groups.flatMap((g) => {
+    const p = byId.get(g.productId);
+    return p ? [{ id: p.id, name: p.name, saves: g._count.productId, inStock: p.variants.reduce((n, v) => n + v.stock, 0) }] : [];
+  });
+};
+
 export type DashboardData = Awaited<ReturnType<typeof getDashboardData>>;
 
 export const getDashboardData = async (storeId: string, range: RangeKey) => {
@@ -264,6 +289,7 @@ export const getDashboardData = async (storeId: string, range: RangeKey) => {
     series,
     byCategory,
     topProducts,
+    mostSaved: await mostSavedProducts(storeId),
     outcomes,
     attemptCount: attempts.length,
     failureReasons,

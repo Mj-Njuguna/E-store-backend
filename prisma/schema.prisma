@@ -140,6 +140,7 @@ model Product {
   gender     String      @default("unisex")
   images     Image[] // Relation to Image model
   orderItems OrderItem[] // Relation to Order model
+  savedItems SavedItem[] // Shoppers who saved it (wishlist)
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
 
@@ -148,6 +149,24 @@ model Product {
   @@index([sizeId])
   @@index([colorId])
   @@index([gender])
+}
+
+// A product a shopper saved for later (their wishlist). The shopper is their
+// sign-in id (`sub`), like Order.userId. price and wasSold are a snapshot from
+// when it was saved, so the storefront can mark price drops and restocks.
+model SavedItem {
+  id        String   @id @default(uuid())
+  storeId   String
+  userId    String
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  price     Decimal
+  wasSold   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([storeId, userId, productId])
+  @@index([storeId, productId])
+  @@index([productId])
 }
 
 model Order {

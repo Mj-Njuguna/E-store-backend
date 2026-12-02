@@ -64,6 +64,16 @@ const DashboardPage = async ({ params, searchParams }: DashboardPageProps) => {
           <RecentOrders orders={data.recentOrders} storeId={params.storeId} />
         </Panel>
       </div>
+
+      <Panel title="Most saved" description={`${template.words.items[0].toUpperCase()}${template.words.items.slice(1)} shoppers have saved right now, with what is in stock`}>
+        <RankedBars
+          rows={data.mostSaved.map((p) => ({ key: p.id, name: p.name, revenue: p.saves, units: p.inStock }))}
+          emptyText={`No saved ${template.words.items} yet.`}
+          unitLabel="in stock"
+          valueKind="count"
+          countLabel="saved"
+        />
+      </Panel>
     </div>
   );
 };
