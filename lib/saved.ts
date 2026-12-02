@@ -28,6 +28,7 @@ export const listSaved = async (storeId: string, userId: string) => {
     const product = byId.get(r.productId);
     return {
       productId: r.productId,
+      name: r.product.name,
       savedAt: r.createdAt.toISOString(),
       savedPrice: Number(r.price),
       savedSold: r.wasSold,
