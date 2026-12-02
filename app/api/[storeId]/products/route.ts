@@ -7,6 +7,7 @@ import { isGender, isShopGender, matchesGender } from "@/lib/gender";
 import { variantInclude, withInventory } from "@/lib/inventory";
 import { checkProductFields, parseVariants, sizesBelongToStore } from "@/lib/product-input";
 import { refreshStorefront } from "@/lib/storefront-refresh";
+import { isId } from "@/lib/saved";
 
 export async function POST(
   req: Request,
@@ -120,6 +121,9 @@ export async function GET(
     const isFeatured = searchParams.get('isFeatured');
     const genderParam = searchParams.get('gender');
     const gender = isShopGender(genderParam) ? genderParam : undefined;
+    // ids=a,b,c: just these products (the bag and the saved list refresh a few items, not the catalog).
+    const idsParam = searchParams.get('ids');
+    const ids = idsParam === null ? undefined : idsParam.split(',').map((s) => s.trim()).filter(isId).slice(0, 100);
 
     if (!params.storeId) {
       return new NextResponse("Store id is required", { status: 400 });
@@ -128,6 +132,7 @@ export async function GET(
     const products = await prismadb.product.findMany({
       where: {
         storeId: params.storeId,
+        ...(ids ? { id: { in: ids } } : {}),
         categoryId,
         colorId,
         isFeatured: isFeatured ? true : undefined,

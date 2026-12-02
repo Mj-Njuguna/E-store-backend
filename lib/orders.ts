@@ -49,6 +49,13 @@ export const markOrderPaid = async (
     { timeout: 15000 }
   );
 
+  // Bought: these products leave the shopper's saved list. Never fails the payment.
+  if (order.userId) {
+    await prismadb.savedItem
+      .deleteMany({ where: { storeId: order.storeId, userId: order.userId, productId: { in: order.orderItems.map((i) => i.productId) } } })
+      .catch((error) => console.warn("[SAVED_CLEAR]", error));
+  }
+
   // Stock changed: sold sizes must stop showing as for sale on the storefront.
   await refreshStorefront(order.storeId, ["catalog"]);
   return prismadb.order.findUnique({ where: { id: order.id } });
