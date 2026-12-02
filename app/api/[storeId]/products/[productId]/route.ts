@@ -36,7 +36,7 @@ export async function GET(
     const [shaped] = await withInventory([product]);
     return NextResponse.json(shaped, { headers: corsHeaders });
   } catch (error) {
-    console.log('[PRODUCT_GET]', error);
+    console.error('[PRODUCT_GET]', error);
     return new NextResponse("Internal error", { status: 500 });
   }
 };
@@ -86,7 +86,7 @@ export async function DELETE(
     await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(product);
   } catch (error) {
-    console.log('[PRODUCT_DELETE]', error);
+    console.error('[PRODUCT_DELETE]', error);
     return new NextResponse("Internal error", { status: 500 });
   }
 };
@@ -195,7 +195,7 @@ export async function PATCH(
     await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(product);
   } catch (error) {
-    console.log('[PRODUCT_PATCH]', error);
+    console.error('[PRODUCT_PATCH]', error);
     return new NextResponse("Internal error", { status: 500 });
   }
 };

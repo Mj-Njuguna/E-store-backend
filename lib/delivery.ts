@@ -52,8 +52,6 @@ export const nextStep = (courierId: string, current: string): Fulfillment | null
   return i >= 0 && i < order.length - 1 ? order[i + 1] : null;
 };
 
-export const isComplete = (current: string) => current === "delivered" || current === "collected";
-
 export const deliveryOptionSchema = z.object({
   id: z.string().trim().min(1).max(40),
   label: z.string().trim().min(2, "Name the option").max(60),
@@ -104,8 +102,3 @@ export const checkoutDeliverySchema = z.object(
   { required_error: "Choose how it gets to you", invalid_type_error: "Choose how it gets to you" }
 );
 
-export const DESTINATION_PROMPT: Record<Destination, string> = {
-  station: "Pick-up station or town",
-  address: "Delivery address",
-  none: "",
-};

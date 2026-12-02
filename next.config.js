@@ -26,11 +26,6 @@ const nextConfig = {
   },
   experimental: {
     optimizeCss: true,
-    turbo: {
-      loaders: {
-        '.js': ['swc-loader'],
-      },
-    },
   },
 }
 

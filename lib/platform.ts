@@ -10,7 +10,6 @@ import { TEMPLATE_IDS } from "@/lib/templates";
 export const isPlatformAdmin = async (userId: string | null | undefined) =>
   Boolean(userId && (await prismadb.platformAdmin.findUnique({ where: { userId } })));
 
-export type ShopStatus = "pending" | "live" | "suspended";
 
 /**
  * Who may open a shop. Everyone may open their first. More than one only when
@@ -46,7 +45,6 @@ export const onboardingSchema = z.object({
   submit: z.boolean().default(false),
 });
 
-export type OnboardingInput = z.infer<typeof onboardingSchema>;
 
 /** What's still missing before a shop can be approved (shown to vendor and platform). */
 export const readiness = async (storeId: string) => {

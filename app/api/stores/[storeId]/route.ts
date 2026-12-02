@@ -51,7 +51,7 @@ export async function PATCH(
     await refreshStorefront(params.storeId, ["storefront", "catalog"]);
     return NextResponse.json({ ok: true });
   } catch (error) {
-    console.log('[STORE_PATCH]', error);
+    console.error('[STORE_PATCH]', error);
     return NextResponse.json({ message: "Could not save settings" }, { status: 500 });
   }
 };
@@ -81,7 +81,7 @@ export async function DELETE(
 
     return NextResponse.json(store);
   } catch (error) {
-    console.log('[STORE_DELETE]', error);
+    console.error('[STORE_DELETE]', error);
     return new NextResponse("Internal error", { status: 500 });
   }
 };

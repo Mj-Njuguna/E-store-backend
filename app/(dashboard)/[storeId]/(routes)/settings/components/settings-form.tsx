@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/select"
 import { Heading } from "@/components/ui/heading"
 import { AlertModal } from "@/components/modals/alert-modal"
-import { Section, Segmented, Switch } from "@/components/settings-controls"
+import { Section, Switch } from "@/components/settings-controls"
 import { cn } from "@/lib/utils"
 import {
   DEFAULT_HERO_TEXT,

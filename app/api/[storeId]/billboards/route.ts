@@ -64,7 +64,7 @@ export async function POST(
     await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(billboard);
   } catch (error) {
-    console.log('[BILLBOARDS_POST]', error);
+    console.error('[BILLBOARDS_POST]', error);
     return new NextResponse("Internal error", { status: 500 });
   }
 };
@@ -86,7 +86,7 @@ export async function GET(
   
     return NextResponse.json(billboards, { headers: corsHeaders });
   } catch (error) {
-    console.log('[BILLBOARDS_GET]', error);
+    console.error('[BILLBOARDS_GET]', error);
     return new NextResponse("Internal error", { status: 500 });
   }
 };
