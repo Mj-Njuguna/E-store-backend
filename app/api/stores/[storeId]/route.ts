@@ -32,13 +32,15 @@ export async function PATCH(
       );
     }
 
-    const { homeSections, ...rest } = parsed.data;
+    const { homeSections, themeOverrides, ...rest } = parsed.data;
 
     const result = await prismadb.store.updateMany({
       where: { id: params.storeId, userId },
       data: {
         ...rest,
         ...(homeSections ? { homeSections: homeSections.join(",") } : {}),
+        // An empty object means "back to the template's look".
+        ...(themeOverrides ? { themeOverrides: Object.keys(themeOverrides).length ? JSON.stringify(themeOverrides) : "" } : {}),
       },
     });
 

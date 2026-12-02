@@ -7,8 +7,8 @@ export const LOGO_STYLES = ["box", "wordmark", "monogram", "symbol", "image"] as
 export type LogoStyle = (typeof LOGO_STYLES)[number];
 
 export const LOGO_STYLE_INFO: Record<LogoStyle, { label: string; hint: string }> = {
-  box: { label: "Box label", hint: "Your name in a ruled box with an orange strip, like the end of a shoebox." },
-  wordmark: { label: "Wordmark", hint: "Your name set extra wide, closed by an orange square." },
+  box: { label: "Box label", hint: "Your name in a ruled box with a strip in your accent colour, like the end of a shoebox." },
+  wordmark: { label: "Wordmark", hint: "Your name set extra wide, closed by a square in your accent colour." },
   monogram: { label: "Monogram", hint: "Initials in a black square, then your name." },
   symbol: { label: "Symbol and name", hint: "Your uploaded icon beside your name." },
   image: { label: "Logo only", hint: "Your uploaded logo on its own." },

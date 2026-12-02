@@ -31,6 +31,7 @@ export const useSetupNav = (): NavItem[] => {
     { path: "/sizes", label: sizes, description: `${sizes} your ${w.items} come in` },
     { path: "/colors", label: "Colours", description: "Colour names and swatches" },
     { path: "/billboards", label: "Billboards", description: `Banner images for ${w.group} pages` },
+    { path: "/theme", label: "Theme", description: "Logo, colours, type and corners" },
     { path: "/mpesa", label: "M-Pesa", description: "Where shoppers' payments go" },
     { path: "/delivery", label: "Delivery", description: `How ${w.items} get to shoppers, and what it costs` },
     { path: "/policies", label: "Contact and policies", description: "Footer contact details and Help pages" },

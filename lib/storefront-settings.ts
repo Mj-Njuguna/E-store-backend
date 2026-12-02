@@ -3,6 +3,7 @@ import { publishedPolicies, toPublicContact } from "@/lib/policies";
 import { publicDeliveryOptions } from "@/lib/delivery";
 import type { Store } from "@prisma/client";
 import { publicTemplate } from "@/lib/templates";
+import { parseOverrides, resolveTheme, themeOverridesSchema } from "@/lib/theme";
 
 import {
   IMAGE_STYLES,
@@ -62,9 +63,10 @@ const httpsUrlOrEmpty = z
 /** The shop's public address: https only, no trailing slash. */
 const storefrontUrl = httpsUrlOrEmpty.transform((v) => v.replace(/\/+$/, ""));
 
-/** Validation for PATCH /api/stores/[storeId]. All fields optional except name. */
+/** Validation for PATCH /api/stores/[storeId]. Every field optional: the Settings sections and the Theme page each send their own. */
 export const storeSettingsSchema = z.object({
-  name: z.string().trim().min(2, "Store name needs at least 2 characters").max(60),
+  name: z.string().trim().min(2, "Store name needs at least 2 characters").max(60).optional(),
+  themeOverrides: themeOverridesSchema.optional(),
   displayName: z.string().trim().max(60).optional(),
   storefrontUrl: storefrontUrl.optional(),
   logoUrl: httpsUrlOrEmpty.optional(),
@@ -99,15 +101,48 @@ export const storeSettingsSchema = z.object({
 
 export type StoreSettingsInput = z.infer<typeof storeSettingsSchema>;
 
-/** Settings that need an uploaded image can't be saved without one. */
-export const storeSettingsFormSchema = storeSettingsSchema.required().superRefine((v, ctx) => {
-  if (IMAGE_STYLES.includes(v.logoStyle) && !v.logoUrl) {
-    ctx.addIssue({ code: "custom", path: ["logoUrl"], message: "Upload a logo for this style, or pick a style drawn from your name" });
-  }
-  if (v.logoFooter === "custom" && !v.logoDarkUrl) {
-    ctx.addIssue({ code: "custom", path: ["logoDarkUrl"], message: "Upload the light version, or choose another footer option" });
-  }
-});
+/** The Settings page (store, home page, catalog, announcement): each section saves on its own. */
+export const settingsFormSchema = storeSettingsSchema
+  .pick({
+    name: true,
+    storefrontUrl: true,
+    heroTitle: true,
+    heroText: true,
+    homeSections: true,
+    defaultSort: true,
+    pageSize: true,
+    showSoldOut: true,
+    maxPerOrder: true,
+    announcementEnabled: true,
+    announcementText: true,
+    announcementLink: true,
+  })
+  .required();
+
+/** The Theme page: shop name, logo and the look. Image styles can't be saved without an image. */
+export const themeFormSchema = storeSettingsSchema
+  .pick({
+    displayName: true,
+    logoUrl: true,
+    faviconUrl: true,
+    logoStyle: true,
+    logoMonogram: true,
+    logoSize: true,
+    logoTrim: true,
+    logoKnockout: true,
+    logoFooter: true,
+    logoDarkUrl: true,
+  })
+  .required()
+  .extend({ themeOverrides: themeOverridesSchema })
+  .superRefine((v, ctx) => {
+    if (IMAGE_STYLES.includes(v.logoStyle) && !v.logoUrl) {
+      ctx.addIssue({ code: "custom", path: ["logoUrl"], message: "Upload a logo for this style, or pick a style drawn from your name" });
+    }
+    if (v.logoFooter === "custom" && !v.logoDarkUrl) {
+      ctx.addIssue({ code: "custom", path: ["logoDarkUrl"], message: "Upload the light version, or choose another footer option" });
+    }
+  });
 
 type LogoFields = Pick<
   Store,
@@ -140,8 +175,11 @@ export const toLogo = (store: LogoFields) => {
 /** Public storefront config: only what the shop needs, never userId or internals. */
 export const toStorefront = (store: Store) => ({
   name: store.displayName || store.name,
-  /** What kind of shop: words, sizes, label style, look. */
-  template: publicTemplate(store.template),
+  /** What kind of shop: words, sizes, label style, and its look with the owner's Theme choices applied. */
+  template: (() => {
+    const t = publicTemplate(store.template);
+    return { ...t, theme: resolveTheme(t.theme, parseOverrides(store.themeOverrides)) };
+  })(),
   logo: toLogo(store),
   // Kept for storefronts built before `logo` existed.
   logoUrl: store.logoUrl ? toLogo(store).imageUrl : "",

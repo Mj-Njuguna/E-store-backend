@@ -24,6 +24,8 @@ model Store {
   reviewNote             String      @default("")
   // What kind of shop: sneakers | clothing | general (lib/templates.ts). Sets words, sizes and look.
   template               String      @default("sneakers")
+  // Owner's look on top of the template: accent, background, text, font, corners (lib/theme.ts). JSON; "" = template look.
+  themeOverrides         String      @default("") @db.Text
   // M-Pesa (Daraja) for this shop. Secrets are AES-GCM encrypted (lib/secrets.ts); never sent to the browser.
   mpesaType              String      @default("paybill") // paybill | till
   mpesaEnv               String      @default("sandbox") // sandbox | production

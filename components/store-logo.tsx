@@ -22,12 +22,15 @@ export const StoreLogo = ({
   logo,
   tone = "auto",
   base = 20,
+  accent = "#FF4F00",
   className,
 }: {
   name: string;
   logo: StoreLogoData;
   tone?: "light" | "dark" | "auto";
   base?: number;
+  /** The shop's accent (Theme page): the box strip, wordmark square and monogram corner. */
+  accent?: string;
   className?: string;
 }) => {
   const scale = LOGO_SCALE[logo.size as LogoSize] ?? 1;
@@ -82,7 +85,7 @@ export const StoreLogo = ({
           </span>
           <span
             className="absolute right-0 top-0 h-0 w-0"
-            style={{ borderTop: "0.55em solid #FF4F00", borderLeft: "0.55em solid transparent" }}
+            style={{ borderTop: `0.55em solid ${accent}`, borderLeft: "0.55em solid transparent" }}
           />
         </span>
         <span aria-hidden="true" className="min-w-0">{nameText}</span>
@@ -94,7 +97,7 @@ export const StoreLogo = ({
     return (
       <span style={{ ...style, ...wide, fontSize: base * scale * 1.2 }} className={cn("inline-flex min-w-0 items-baseline gap-[0.18em] font-black leading-none tracking-[-0.02em]", className)}>
         <span className="truncate">{name}</span>
-        <span aria-hidden="true" className="h-[0.3em] w-[0.3em] shrink-0 bg-[#FF4F00]" />
+        <span aria-hidden="true" className="h-[0.3em] w-[0.3em] shrink-0" style={{ background: accent }} />
       </span>
     );
   }
@@ -108,7 +111,7 @@ export const StoreLogo = ({
       <span style={wide} className="truncate px-[0.5em] pb-[0.15em] pt-[0.2em] font-black leading-[1.1] tracking-[-0.01em]">
         {name}
       </span>
-      <span aria-hidden="true" className="w-[0.6em] shrink-0 border-l-2 bg-[#FF4F00]" style={{ borderColor: ink }} />
+      <span aria-hidden="true" className="w-[0.6em] shrink-0 border-l-2" style={{ borderColor: ink, background: accent }} />
     </span>
   );
 };
@@ -119,14 +122,14 @@ export default StoreLogo;
  * The generated browser-tab icon (the storefront draws the real one as a PNG at /brand-icon).
  * Shown in admin previews only.
  */
-export const LogoIcon = ({ logo, name, size = 40 }: { logo: StoreLogoData; name: string; size?: number }) => {
+export const LogoIcon = ({ logo, name, size = 40, accent = "#FF4F00" }: { logo: StoreLogoData; name: string; size?: number; accent?: string }) => {
   const semiWide = { fontVariationSettings: '"wdth" 112' } as const;
   const letter = (logo.style === "monogram" ? logo.monogram : name.trim()[0] ?? "E").toUpperCase();
   if (logo.style === "box") {
     return (
       <span style={{ width: size, height: size, borderWidth: size / 16 }} className="flex shrink-0 items-stretch border-solid border-black bg-white text-black">
         <span style={{ ...semiWide, fontSize: size * 0.47 }} className="flex flex-1 items-center justify-center font-black">{letter}</span>
-        <span style={{ width: size * 0.19, borderLeftWidth: size / 16 }} className="border-solid border-black bg-[#FF4F00]" />
+        <span className="border-solid border-black" style={{ width: size * 0.19, borderLeftWidth: size / 16, background: accent }} />
       </span>
     );
   }
@@ -134,9 +137,9 @@ export const LogoIcon = ({ logo, name, size = 40 }: { logo: StoreLogoData; name:
     <span style={{ width: size, height: size }} className="relative flex shrink-0 items-center justify-center bg-black text-white">
       <span style={{ ...semiWide, fontSize: size * (letter.length > 1 ? 0.42 : 0.53) }} className="font-black tracking-tight">{letter}</span>
       {logo.style === "monogram" ? (
-        <span className="absolute right-0 top-0 h-0 w-0" style={{ borderTop: `${size * 0.31}px solid #FF4F00`, borderLeft: `${size * 0.31}px solid transparent` }} />
+        <span className="absolute right-0 top-0 h-0 w-0" style={{ borderTop: `${size * 0.31}px solid ${accent}`, borderLeft: `${size * 0.31}px solid transparent` }} />
       ) : (
-        <span className="absolute bg-[#FF4F00]" style={{ right: size * 0.125, bottom: size * 0.125, width: size * 0.14, height: size * 0.14 }} />
+        <span className="absolute" style={{ right: size * 0.125, bottom: size * 0.125, width: size * 0.14, height: size * 0.14, background: accent }} />
       )}
     </span>
   );
