@@ -24,7 +24,6 @@ export const LOGO_SIZE_LABELS: Record<LogoSize, string> = { sm: "Small", md: "Me
 export const LOGO_SCALE: Record<LogoSize, number> = { sm: 0.85, md: 1, lg: 1.2 };
 
 export const LOGO_FOOTERS = ["same", "white", "custom"] as const;
-export type LogoFooter = (typeof LOGO_FOOTERS)[number];
 
 export const isLogoStyle = (v: unknown): v is LogoStyle =>
   typeof v === "string" && (LOGO_STYLES as readonly string[]).includes(v);

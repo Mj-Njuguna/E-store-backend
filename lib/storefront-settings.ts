@@ -99,7 +99,6 @@ export const storeSettingsSchema = z.object({
   announcementLink: httpsUrlOrEmpty.optional(),
 });
 
-export type StoreSettingsInput = z.infer<typeof storeSettingsSchema>;
 
 /** The Settings page (store, home page, catalog, announcement): each section saves on its own. */
 export const settingsFormSchema = storeSettingsSchema

@@ -23,7 +23,7 @@ export async function GET(
 
     return jsonOk(await searchProducts(params.storeId, query, limit));
   } catch (error) {
-    console.log("[PRODUCTS_SEARCH]", error);
+    console.error("[PRODUCTS_SEARCH]", error);
     return jsonError("Search is unavailable", 500);
   }
 }

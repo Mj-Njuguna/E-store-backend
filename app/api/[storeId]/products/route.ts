@@ -103,7 +103,7 @@ export async function POST(
     await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(product);
   } catch (error) {
-    console.log('[PRODUCTS_POST]', error);
+    console.error('[PRODUCTS_POST]', error);
     return new NextResponse("Internal error", { status: 500 });
   }
 };
@@ -154,7 +154,7 @@ export async function GET(
 
     return NextResponse.json(shown, { headers: corsHeaders });
   } catch (error) {
-    console.log('[PRODUCTS_GET]', error);
+    console.error('[PRODUCTS_GET]', error);
     return new NextResponse("Internal error", { status: 500 });
   }
 };

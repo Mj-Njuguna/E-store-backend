@@ -23,7 +23,7 @@ export async function GET(
   
     return NextResponse.json(size, { headers: corsHeaders });
   } catch (error) {
-    console.log('[SIZE_GET]', error);
+    console.error('[SIZE_GET]', error);
     return new NextResponse("Internal error", { status: 500 });
   }
 };
@@ -73,7 +73,7 @@ export async function DELETE(
     await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(size);
   } catch (error) {
-    console.log('[SIZE_DELETE]', error);
+    console.error('[SIZE_DELETE]', error);
     return new NextResponse("Internal error", { status: 500 });
   }
 };
@@ -146,7 +146,7 @@ export async function PATCH(
     await refreshStorefront(params.storeId, ["catalog"]);
     return NextResponse.json(size);
   } catch (error) {
-    console.log('[SIZE_PATCH]', error);
+    console.error('[SIZE_PATCH]', error);
     return new NextResponse("Internal error", { status: 500 });
   }
 };

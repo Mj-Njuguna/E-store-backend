@@ -20,7 +20,7 @@ export async function GET(
     }
     return jsonOk(toStorefront(store));
   } catch (error) {
-    console.log("[STOREFRONT_GET]", error);
+    console.error("[STOREFRONT_GET]", error);
     return jsonError("Could not load the store", 500);
   }
 }
