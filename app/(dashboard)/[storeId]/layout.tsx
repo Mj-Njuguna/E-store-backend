@@ -6,6 +6,18 @@ import { ShopStatusBanner } from '@/components/shop-status-banner'
 import prismadb from '@/lib/prismadb';
 import { AdminTemplateProvider } from '@/components/admin-template';
 import { templateFor } from '@/lib/templates';
+import { storefrontBase } from '@/lib/storefront-refresh';
+import { tabIconUrl } from '@/lib/tab-icon';
+
+/** The tab shows the shop's own icon, the same one shoppers see on the storefront. */
+export async function generateMetadata({ params }: { params: { storeId: string } }) {
+  const { userId } = auth();
+  if (!userId) return {};
+  const store = await prismadb.store.findFirst({ where: { id: params.storeId, userId } });
+  if (!store) return {};
+  const icon = tabIconUrl(store, await storefrontBase(store.id, store.storefrontUrl));
+  return icon ? { icons: { icon } } : {};
+}
 
 export default async function DashboardLayout({
   children,

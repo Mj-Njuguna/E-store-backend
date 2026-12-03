@@ -16,6 +16,9 @@ const archivo = Archivo({
 export const metadata = {
   title: 'Store admin',
   description: 'Manage products, orders and payments for your store',
+  // In metadata (not app/favicon.ico) so a shop's pages can replace it with
+  // the shop's own icon (app/(dashboard)/[storeId]/layout.tsx).
+  icons: { icon: '/favicon.ico' },
 }
 
 export default async function RootLayout({
