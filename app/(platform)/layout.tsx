@@ -3,6 +3,20 @@ import { UserButton } from "@clerk/nextjs";
 
 import { ThemeToggle } from "@/components/theme-toggle";
 
+/**
+ * The platform's own tab icon (four shops, one in the accent), fixed, so a
+ * platform tab is never mistaken for a shop's admin, which shows that shop's icon.
+ */
+export const metadata = {
+  icons: {
+    icon: [
+      { url: "/platform-icon.svg", type: "image/svg+xml" },
+      { url: "/platform-icon-32.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: "/platform-icon-180.png",
+  },
+};
+
 /** Platform pages: their own simple header, outside any one shop. */
 export default function PlatformLayout({ children }: { children: React.ReactNode }) {
   return (
