@@ -6,6 +6,7 @@ import prismadb from "@/lib/prismadb";
 import { isPlatformAdmin } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
+import { DeleteShop } from "./components/delete-shop";
 import { MultiShopToggle } from "./components/multi-shop-toggle";
 import { ShopActions } from "./components/shop-actions";
 
@@ -21,7 +22,7 @@ const TABS: { key: Tab; label: string }[] = [
 
 const when = (d: Date | null) => (d ? new Intl.DateTimeFormat("en-KE", { day: "numeric", month: "short", year: "numeric" }).format(d) : "");
 
-/** Platform admins: every shop on the platform, grouped by status, with approve / suspend / reinstate. */
+/** Platform admins: every shop on the platform, grouped by status, with approve / suspend / reinstate, and delete for suspended shops. */
 const PlatformPage = async ({ searchParams }: { searchParams: { tab?: string } }) => {
   const { userId } = auth();
   if (!userId) redirect("/sign-in");
@@ -118,7 +119,10 @@ const PlatformPage = async ({ searchParams }: { searchParams: { tab?: string } }
                   })()}
                 </div>
                 <div className="flex flex-col items-start gap-2 md:items-end">
-                  <ShopActions storeId={s.id} status={s.status} name={name} />
+                  <div className="flex flex-wrap gap-2 md:justify-end">
+                    <ShopActions storeId={s.id} status={s.status} name={name} />
+                    {s.status === "suspended" && <DeleteShop storeId={s.id} name={name} counts={s._count} />}
+                  </div>
                   {preview && s.status === "live" && (
                     <a href={preview} target="_blank" rel="noopener noreferrer" className="text-sm underline underline-offset-4">Open shop</a>
                   )}
