@@ -40,10 +40,33 @@ const eatDate = (ms: number) => new Date(ms + EAT_OFFSET_MS);
 const shortDate = (ms: number) =>
   eatDate(ms).toLocaleDateString("en-KE", { day: "numeric", month: "short", timeZone: "UTC" });
 
+/** "Mon 23 Nov" */
+const dayLabel = (ms: number) =>
+  eatDate(ms).toLocaleDateString("en-KE", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+const longMonth = (ms: number) =>
+  eatDate(ms).toLocaleDateString("en-KE", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** "Dec 2024" */
+const monthYear = (ms: number) =>
+  eatDate(ms).toLocaleDateString("en-KE", { month: "short", year: "numeric", timeZone: "UTC" });
+
 const monthLabel = (ms: number) =>
   eatDate(ms).toLocaleDateString("en-KE", { month: "short", year: "2-digit", timeZone: "UTC" });
 
-type Bucket = { start: number; end: number; label: string; tooltipLabel: string };
+/** One bar on the chart, and the matching stretch of the previous period. */
+type Bucket = {
+  start: number;
+  end: number;
+  label: string;
+  tooltipLabel: string;
+  previousStart: number;
+  previousEnd: number;
+  previousLabel: string;
+};
+
+/** What one bar covers: a day (7 and 30 days), a week (90 days) or a month (12 months). */
+export type BucketUnit = "day" | "week" | "month";
 
 type Period = {
   start: number;
@@ -51,6 +74,8 @@ type Period = {
   previousStart: number;
   previousEnd: number;
   buckets: Bucket[];
+  unit: BucketUnit;
+  previousLabel: string;
 };
 
 const buildPeriod = (range: RangeKey, now: number): Period => {
@@ -59,15 +84,15 @@ const buildPeriod = (range: RangeKey, now: number): Period => {
     for (let i = 11; i >= 0; i--) {
       const start = startOfEatMonth(now, i);
       const end = startOfEatMonth(now, i - 1);
+      const previousStart = startOfEatMonth(now, i + 12);
       buckets.push({
         start,
         end,
         label: monthLabel(start),
-        tooltipLabel: eatDate(start).toLocaleDateString("en-KE", {
-          month: "long",
-          year: "numeric",
-          timeZone: "UTC",
-        }),
+        tooltipLabel: longMonth(start),
+        previousStart,
+        previousEnd: startOfEatMonth(now, i + 11),
+        previousLabel: longMonth(previousStart),
       });
     }
     const start = buckets[0].start;
@@ -77,6 +102,8 @@ const buildPeriod = (range: RangeKey, now: number): Period => {
       previousStart: startOfEatMonth(now, 23),
       previousEnd: start,
       buckets,
+      unit: "month",
+      previousLabel: `${monthYear(startOfEatMonth(now, 23))} to ${monthYear(startOfEatMonth(now, 12))}`,
     };
   }
 
@@ -89,12 +116,16 @@ const buildPeriod = (range: RangeKey, now: number): Period => {
   for (let b = start; b < todayStart + DAY_MS; b += bucketDays * DAY_MS) {
     const end = Math.min(b + bucketDays * DAY_MS, todayStart + DAY_MS);
     const lastDay = end - DAY_MS;
+    const shift = days * DAY_MS;
     buckets.push({
       start: b,
       end,
       label: shortDate(b),
-      tooltipLabel:
-        bucketDays === 1 ? shortDate(b) : `${shortDate(b)} to ${shortDate(lastDay)}`,
+      tooltipLabel: bucketDays === 1 ? dayLabel(b) : `${shortDate(b)} to ${shortDate(lastDay)}`,
+      previousStart: b - shift,
+      previousEnd: end - shift,
+      previousLabel:
+        bucketDays === 1 ? dayLabel(b - shift) : `${shortDate(b - shift)} to ${shortDate(lastDay - shift)}`,
     });
   }
 
@@ -104,6 +135,8 @@ const buildPeriod = (range: RangeKey, now: number): Period => {
     previousStart: start - days * DAY_MS,
     previousEnd: start,
     buckets,
+    unit: bucketDays === 1 ? "day" : "week",
+    previousLabel: `${shortDate(start - days * DAY_MS)} to ${shortDate(start - DAY_MS)}`,
   };
 };
 
@@ -192,16 +225,29 @@ export const getDashboardData = async (storeId: string, range: RangeKey) => {
   const currentTotals = totalsFor(current);
   const previousTotals = totalsFor(previous);
 
-  // Revenue over time
+  // Revenue over time: each bar, the same stretch of the previous period, and
+  // checkouts in it that never got paid (failed, or the prompt went unanswered).
+  const money = (list: MetricOrder[]) => Math.round(list.reduce((sum, o) => sum + orderValue(o), 0) * 100) / 100;
   const series = period.buckets.map((bucket) => {
-    const paid = current.filter(
-      (o) => isRevenueOrder(o) && inRange(o, bucket.start, bucket.end)
-    );
+    const paid = current.filter((o) => isRevenueOrder(o) && inRange(o, bucket.start, bucket.end));
+    const previousPaid = previous.filter((o) => isRevenueOrder(o) && inRange(o, bucket.previousStart, bucket.previousEnd));
+    const missed = current.filter((o) => {
+      if (!isPaymentAttempt(o) || !inRange(o, bucket.start, bucket.end)) return false;
+      const outcome = orderOutcome(o, now);
+      return outcome === "failed" || outcome === "not_completed";
+    });
     return {
       label: bucket.label,
       tooltipLabel: bucket.tooltipLabel,
-      revenue: Math.round(paid.reduce((sum, o) => sum + orderValue(o), 0) * 100) / 100,
+      revenue: money(paid),
       orders: paid.length,
+      previousLabel: bucket.previousLabel,
+      previousRevenue: money(previousPaid),
+      previousOrders: previousPaid.length,
+      missedRevenue: money(missed),
+      missedCount: missed.length,
+      /** Still running (today, this week, this month): its figures are "so far". */
+      partial: bucket.end > now,
     };
   });
 
@@ -287,6 +333,8 @@ export const getDashboardData = async (storeId: string, range: RangeKey) => {
       },
     },
     series,
+    seriesUnit: period.unit,
+    previousPeriodLabel: period.previousLabel,
     byCategory,
     topProducts,
     mostSaved: await mostSavedProducts(storeId),
