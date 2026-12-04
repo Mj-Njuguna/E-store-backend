@@ -47,6 +47,7 @@
     --chart-series: #FF4F00;
     --chart-grid: #E7E7E3;
     --chart-axis: #C2C2BE;
+    --chart-previous: #8C8C88;        /* previous period: grey beside the accent (validated pair) */
 
     --radius: 0rem;
   }
@@ -88,6 +89,7 @@
     --chart-series: #FF5A12;
     --chart-grid: #2C2C2A;
     --chart-axis: #474745;
+    --chart-previous: #8A8A86;
   }
 
   * {

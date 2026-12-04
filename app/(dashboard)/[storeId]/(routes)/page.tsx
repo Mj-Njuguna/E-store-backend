@@ -34,7 +34,7 @@ const DashboardPage = async ({ params, searchParams }: DashboardPageProps) => {
       <KpiStrip kpis={data.kpis} />
 
       <Panel title="Revenue over time" description="Paid orders only, in Nairobi time">
-        <RevenueChart data={data.series} />
+        <RevenueChart data={data.series} unit={data.seriesUnit} previousPeriodLabel={data.previousPeriodLabel} />
       </Panel>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
